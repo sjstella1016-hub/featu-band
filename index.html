@@ -124,7 +124,7 @@ p.lead{color:#cfcfcf;line-height:1.6;margin:0 0 24px;font-size:15px}
     </svg>
     <div class="logoBB"></div>
   </div>
-  <p class="lead">좋아하는 밴드의 멤버가 되어 함께 연주해 보세요</p>
+  <p class="lead">오늘의 피처링은 당신입니다.</p>
   <button class="btn" id="soloBtn" type="button">혼자 연주하기</button>
   <button class="btn ghost" id="bandBtn" type="button">친구들과 밴드하기</button>
   <div id="bandBox" hidden>
@@ -795,8 +795,8 @@ function myHit(power,lane){
   const tp=songPos();taps.push({t:tp,lane:lane==null?-1:lane});if(taps.length>40)taps.shift();
   const q=cueAt(mine.cue,tp,mine.len);
   if(q){const c=mine.cue,near=q.prev<q.next?q.lo-1:q.lo,d=Math.min(q.prev,q.next),want=c.lane&&near>=0&&near<c.lane.length?c.lane[near]:-1;
-    if(d<.2&&want>=0&&lane!=null&&lane!==want)judge('다른 줄!',LANES[want]);
-    else if(d<.11)judge('좋아요!',want>=0?LANES[want]:roleOf(myRole).col);else if(d<.2)judge('괜찮아요','#ddd');}
+    if(d<.2&&want>=0&&lane!=null&&lane!==want)judge('WRONG STRING!',LANES[want]);
+    else if(d<.11)judge('PERFECT!',want>=0?LANES[want]:roleOf(myRole).col);else if(d<.2)judge('GOOD!','#ddd');}
   score.hit++;
   onHit(myRole,power||1);
   netSend({type:'hit',role:myRole,p:power||1});
@@ -813,7 +813,7 @@ function judgeTick(now){
     const T=on[judgeIdx++];if(t-T>1)continue;
     const want=mine.cue.lane?mine.cue.lane[judgeIdx-1]:-1;
     if(taps.some(x=>Math.abs(x.t-T)<.22&&(want<0||x.lane<0||x.lane===want))){score.good++;score.combo++;score.best=Math.max(score.best,score.combo);}
-    else{score.miss++;score.combo=0;lookUntil=now+1500;lookRole=myRole;judge('박자를 놓쳤어요!','#F7A99A');netSend({type:'miss',role:myRole});}
+    else{score.miss++;score.combo=0;lookUntil=now+1500;lookRole=myRole;judge('MISS!','#F7A99A');netSend({type:'miss',role:myRole});}
   }
 }
 function othersMissed(role){lookUntil=performance.now()+1500;lookRole=role;}
@@ -881,7 +881,7 @@ function frame(){
     }
   });
   // my beat rings: the next few hits close in on a fixed ring, each with its stroke or drum name
-  if(myRole&&mine.cue){
+  if(myRole&&mine.cue&&!mine.cue.lane){
     const r=roleOf(myRole),p=pos[myRole],x=R.x+p.x*R.w,sw=p.sw*R.w,R0=Math.max(sw*.85,H*.09),y=R.y+p.y*R.h+sw*.55,c=mine.cue,q=cueAt(c,t,mine.len);
     if(q&&t>=0){
       const lw=Math.max(4,R0*.08),flash=Math.exp(-q.prev/.14),LEAD=.75;
