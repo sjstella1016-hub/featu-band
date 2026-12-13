@@ -581,7 +581,7 @@ function renderLobby(){
     const who=Object.entries(room.players).find(([k,v])=>v.role===r.id);
     const b=document.createElement('button');b.type='button';b.style.setProperty('--c',r.col);
     b.innerHTML='<b></b><span></span>';b.querySelector('b').textContent=r.name;
-    b.querySelector('span').textContent=who?(who[0]===myId?'합류 완료!':'친구 '+room.players[who[0]].n+' 맡음'):'멤버 모집 중';
+    b.querySelector('span').textContent=who?(who[0]===myId?'합류 완료!':'친구 '+room.players[who[0]].n+' 맡음'):({guitar:'HARD',bass:'NORMAL',drums:'EASY'})[r.id];
     b.setAttribute('aria-pressed',String(myRole===r.id));if(who&&who[0]!==myId)b.classList.add('taken');
     b.addEventListener('click',()=>{if(who&&who[0]!==myId){toast('다른 친구가 맡았어요');return;}myRole=myRole===r.id?null:r.id;pick();});
     rb.appendChild(b);
