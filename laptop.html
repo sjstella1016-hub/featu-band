@@ -271,8 +271,8 @@ button{font:inherit;cursor:pointer}
         <path d="M60 140v26a40 9 0 0 0 80 0v-26" class="drum"/><ellipse cx="100" cy="140" rx="40" ry="9" class="body"/>
         <path d="M66 172l-8 20M134 172l8 20" class="st"/>
       </svg>
-      <div class="tut-name">드럼</div><div class="tut-act">두 팔로 내리치기</div>
-      <p>양손에 스틱을 쥔 것처럼, 두 팔을 번갈아 아래로 내리쳐요.</p>
+      <div class="tut-name">드럼</div><div class="tut-act">왼손 쿵, 오른손 짝</div>
+      <p>스틱을 쥔 것처럼, 쿵은 왼손으로 짝은 오른손으로 내리쳐요.</p>
     </div>
     <div class="tut-card">
       <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -417,7 +417,7 @@ const store={
 const SESSIONS=[
   {id:'guitar',name:'기타',who:'기타리스트',obj:'기타를',mode:'strum',hint:'왼손은 기타 넥을 잡은 채로, 오른손 손목을 위아래로 까딱이며 줄을 치세요'},
   {id:'bass',  name:'베이스',who:'베이시스트',obj:'베이스를',mode:'pick',hint:'팔은 그대로 두고, 오른손 검지와 중지로 줄을 번갈아 튕기세요'},
-  {id:'drums', name:'드럼',who:'드러머',obj:'드럼을',mode:'drums',hint:'양손에 스틱을 쥔 것처럼 두 팔을 번갈아 내리치세요'}
+  {id:'drums', name:'드럼',who:'드러머',obj:'드럼을',mode:'drums',hint:'스틱을 쥔 것처럼, 쿵은 왼손으로 짝은 오른손으로 내리치세요'}
 ];
 const SONGS=[
   {id:'hightide',title:'High Tide',artist:'The Poles',aliases:['hightide','thepoles','더폴스'],
@@ -930,7 +930,7 @@ function distanceHint(sl){
 let GUIDE=['drums','bass','guitar'];
 const GCOL={guitar:'#FE9458',bass:'#619BD0',drums:'#F7A99A'};
 const GWHEN={
-  drums:'색깔 원이 흰 원에 닿을 때 내리치세요. 원 위에 <b>쿵</b>(베이스드럼)과 <b>짝</b>(스네어)이 표시돼요.',
+  drums:'색깔 원이 흰 원에 닿을 때 내리치세요. <b>쿵</b>이 뜨면 <b>왼손</b>, <b>짝</b>이 뜨면 <b>오른손</b>이에요.',
   bass:'색깔 원이 흰 원에 닿을 때마다 줄을 튕기세요. 원 위의 <b>둥</b>이 칠 타이밍이에요.',
   guitar:'색깔 원이 흰 원에 닿을 때 손목을 튕기세요. 원 위의 <b>↓</b>는 내려치기, <b>↑</b>는 올려치기예요.'
 };
@@ -951,7 +951,7 @@ function renderGuide(){
   const id=GUIDE[guide.step],se=sessOf(id);
   box.style.setProperty('--gc',GCOL[id]);
   $('gStep').textContent=solo?'포지션 연습':(guide.step+1)+' / '+GUIDE.length+' · 한 세션씩 배워요';
-  $('gTitle').textContent=se.name+'는 이렇게 연주해요';
+  $('gTitle').textContent=se.name+(((se.name.charCodeAt(se.name.length-1)-0xAC00)%28)?'은':'는')+' 이렇게 연주해요';
   $('gText').textContent=(solo?'카메라 앞에 서서, ':'카메라 앞 '+zoneWord(id)+' 자리에 서서, ')+se.hint+'.';
   $('gWhen').innerHTML=GWHEN[id];
   const card=document.querySelectorAll('#tutorial .tut-card')[{guitar:0,drums:1,bass:2}[id]];
@@ -976,7 +976,7 @@ const guideAuto=()=>{try{return localStorage.getItem('featu-guide')!=='0'}catch(
 function hudMessage(){
   if(solo&&camOK&&!(guide.on&&guide.step<GUIDE.length)){
     const x=slots[solo];
-    if(performance.now()<game.missMsgUntil){setMsg('MISS!','"지금!"이 뜰 때 맞춰 보세요');return;}
+    if(performance.now()<game.missMsgUntil){setMsg(game.wrongHand?'WRONG HAND!':'MISS!',game.wrongHand?'쿵은 왼손, 짝은 오른손이에요':'"지금!"이 뜰 때 맞춰 보세요');return;}
     if(!x.occupied){setMsg('카메라 앞에 서 주세요','화면 어디에 서도 '+x.s.name+' 자리로 들어가요');return;}
     if(x.on){setMsg(game.combo>=8?'PERFECT! 연속 '+game.combo+'박자':x.s.name+' 연주 중!','"지금!"이 뜰 때 맞춰 계속 연주하세요');return;}
     if(x.why&&WHY[solo]&&WHY[solo][x.why]){setMsg(x.s.name+' 동작이 아니에요',WHY[solo][x.why]);return;}
@@ -1183,14 +1183,23 @@ function gesture(sl,lm,now,hands){
       else if(activity>1.5/sens||K.rate>th)why=!w?'hand':!inBand?'band':!otherStill?'twoArms':'noSnap';
       else if(!cur.wa&&!cur.waL&&activity>.9/sens)why='hand';
     }else if(mode==='drums'){
-      // drums: both arms strike downward, roughly equally
-      const th=1.2/sens,full=4.5/sens;
-      const lo=Math.min(L.y,R.y),hi=Math.max(L.y,R.y);
-      const both=lo>th&&lo>hi*.35;
-      const vertical=L.y>L.x*1.1&&R.y>R.x*1.1;
-      const low=cur.lw&&cur.rw&&cur.lw.y>cur.sy-.7*cur.sw&&cur.rw.y>cur.sy-.7*cur.sw;
-      if(both&&vertical&&low)v=clamp((lo-th)/(full-th),0,1);
-      else if(activity>th)why=!both?'oneArm':!vertical?'sideways':'high';
+      // drums: each wrist's downward strike is caught on its own; left hand plays 쿵, right hand plays 짝
+      const th=1.2/sens,thS=2.6/sens,prev=hist[hist.length-2],dts=Math.max(.01,(cur.t-prev.t)/1000);
+      const dr=sl.dr||(sl.dr={L:{pk:0,last:0,song:[]},R:{pk:0,last:0,song:[]}});
+      for(const [h,k] of [['L','lw'],['R','rw']]){
+        const a=prev[k],b=cur[k],st=dr[h];
+        if(!a||!b){st.pk=0;continue;}
+        const vy=(b.y-a.y)/cur.sw/dts,low=b.y>cur.sy-.7*cur.sw;
+        if(vy>st.pk)st.pk=vy;
+        if(st.pk>thS&&vy<st.pk*.35){
+          if(low&&now-st.last>140){st.last=now;const tp=songPos();st.song.push(tp);if(st.song.length>8)st.song.shift();}
+          st.pk=0;
+        }
+        if(vy<-.5)st.pk=0;
+      }
+      const lastHit=Math.max(dr.L.last,dr.R.last);
+      if(now-lastHit<260)v=clamp(.55+.45*Math.max(L.y,R.y)/(4.5/sens),0,1);
+      else if(activity>th){const vertical=Math.max(L.y,R.y)>Math.max(L.x,R.x)*1.1;why=!vertical?'sideways':'high';}
     }else{
       // bass: index and middle fingers pluck while the arm stays fairly still
       const th=1.1/sens,full=4/sens;
@@ -1208,7 +1217,7 @@ function gesture(sl,lm,now,hands){
 }
 const WHY={
   guitar:{twoArms:'왼손은 기타 넥을 잡은 채로 두고, 오른손 손목만 튕겨 주세요',noSnap:'팔 전체보다 손목을 까딱이듯 위아래로 튕겨 주세요',band:'오른손을 배 앞쪽 높이에 두고 손목을 튕겨 주세요',hand:'오른손이 카메라에 잘 보이게 해 주세요'},
-  drums:{oneArm:'드럼은 두 팔을 모두 내리쳐야 해요',sideways:'스틱을 아래로 내리치듯 위아래로 움직여 주세요',high:'손을 어깨보다 낮은 곳에서 내리쳐 주세요'},
+  drums:{sideways:'스틱을 아래로 내리치듯 위아래로 움직여 주세요',high:'손을 어깨보다 낮은 곳에서 내리쳐 주세요'},
   bass:{bigArm:'베이스는 팔을 크게 흔들지 말고, 검지와 중지만 튕겨요'}
 };
 function sway(sl,lm){
@@ -1439,8 +1448,14 @@ function judgeTick(now){
     const T=on[game.idx++];
     if(t-T>1||guide.on)continue;                    // skipped while loading or practising
     if(!sl.occupied)continue;                        // nobody there yet: no blame
-    if(game.lastOnT>=T-.3){game.hits++;game.combo++;game.best=Math.max(game.best,game.combo);}
-    else{game.miss++;game.combo=0;game.lookUntil=now+1500;game.missMsgUntil=now+1300;}
+    let ok=game.lastOnT>=T-.3,wrongHand=false;
+    if(solo==='drums'&&sl.dr){
+      const lab=cues[solo].lab&&cues[solo].lab[game.idx-1],want=lab==='짝'?'R':'L',other=want==='L'?'R':'L';
+      const near=h=>sl.dr[h].song.some(x=>x>=T-.3&&x<=T+.2);
+      ok=near(want);wrongHand=!ok&&near(other);
+    }
+    if(ok){game.hits++;game.combo++;game.best=Math.max(game.best,game.combo);}
+    else{game.miss++;game.combo=0;game.lookUntil=now+1500;game.missMsgUntil=now+1300;game.wrongHand=wrongHand;}
   }
   renderScore();
 }
