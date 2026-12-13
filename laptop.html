@@ -957,7 +957,7 @@ function distanceHint(sl){
 let GUIDE=['drums','bass','guitar'];
 const GCOL={guitar:'#FE9458',bass:'#619BD0',drums:'#F7A99A'};
 const GWHEN={
-  drums:'색깔 원이 흰 원에 닿을 때 내리치세요. <b>쿵</b>이 뜨면 <b>왼손</b>, <b>짝</b>이 뜨면 <b>오른손</b>이에요.',
+  drums:'색깔 원이 흰 원에 닿을 때 내리치세요. <b style="color:#FE9458">쿵</b>이 뜨면 <b>왼손</b>, <b style="color:#619BD0">짝</b>이 뜨면 <b>오른손</b>이에요.',
   bass:'색깔 원이 흰 원에 닿을 때마다 줄을 튕기세요. 원 위의 <b>둥</b>이 칠 타이밍이에요.',
   guitar:'색깔 원이 흰 원에 닿을 때 손목을 튕기세요. 원 위의 <b>↓</b>는 내려치기, <b>↑</b>는 올려치기예요.'
 };
@@ -1897,6 +1897,8 @@ function drawRail(s,q,gx,gy,sw,base,shown,W,H,t){
   if(shown){o.textAlign='right';o.fillStyle='#fff';o.shadowColor='rgba(0,0,0,.8)';o.shadowBlur=8;o.font='700 '+Math.round(Math.max(14,H*.026))+'px Pretendard, sans-serif';o.fillText(s.name,rx+RW-RH*.2,ry+RH+6);}
   o.restore();
 }
+const DRUMCOL={'쿵':'#FE9458','짝':'#619BD0'};
+const cueCol=(id,lab)=>id==='drums'&&DRUMCOL[lab]||GCOL[id];
 function drawCues(W,H){
   const t=songPos();
   const focus=guide.on&&guide.step<GUIDE.length?GUIDE[guide.step]:null;
@@ -1917,18 +1919,18 @@ function drawCues(W,H){
     for(let j=2;j>=0;j--){
       const idx=q.lo+j;if(!c||idx>=c.on.length)continue;
       const d=c.on[idx]-t;if(d>LEAD||d<0)continue;
-      const k=d/LEAD,rr=R0*(1+k*1.9);
-      o.globalAlpha=base*(.3+.7*(1-k));o.strokeStyle=col;o.lineWidth=lw*(j?0.8:1.1);
+      const k=d/LEAD,rr=R0*(1+k*1.9),cc=cueCol(s.id,c.lab&&c.lab[idx]);
+      o.globalAlpha=base*(.3+.7*(1-k));o.strokeStyle=cc;o.lineWidth=lw*(j?0.8:1.1);
       o.beginPath();o.arc(x,y,rr,0,Math.PI*2);o.stroke();
       // the stroke / drum name rides on the top of its ring
       const lab=c.lab&&c.lab[idx];
-      if(lab){o.fillStyle=col;o.font=Math.round(Math.max(R0*.5,H*.045))+'px "Black Han Sans", Pretendard, sans-serif';
+      if(lab){o.fillStyle=cc;o.font=Math.round(Math.max(R0*.5,H*.045))+'px "Black Han Sans", Pretendard, sans-serif';
         o.strokeStyle='rgba(8,15,17,.85)';o.lineWidth=Math.max(3,R0*.08);o.strokeText(lab,x,y-rr);o.fillText(lab,x,y-rr);}
     }
     // on the beat: the ring fills with colour and shows which stroke it is
     if(flash>.04){
       const lab=c&&c.lab&&q.lo>0?c.lab[q.lo-1]:'';
-      o.globalAlpha=base*flash;o.fillStyle=col;o.shadowColor=col;o.shadowBlur=sw*.8;
+      const fc=cueCol(s.id,lab);o.globalAlpha=base*flash;o.fillStyle=fc;o.shadowColor=fc;o.shadowBlur=sw*.8;
       o.beginPath();o.arc(x,y,R0*(1+.1*flash),0,Math.PI*2);o.fill();o.shadowBlur=0;
       o.fillStyle='#080F11';o.font=Math.round(R0*(lab.length===1&&/[↑↓]/.test(lab)?1.1:.7))+'px "Black Han Sans", Pretendard, sans-serif';
       o.fillText(lab||'지금!',x,y+R0*.04);
