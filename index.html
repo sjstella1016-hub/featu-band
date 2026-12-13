@@ -486,32 +486,52 @@ function onRaw(msg,conn){
   }
   handle(msg);
 }
+// relay servers help phones on different networks (LTE vs Wi-Fi) reach each other
+const PEER_OPTS={debug:0,config:{iceServers:[
+  {urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']},
+  {urls:['turn:eu-0.turn.peerjs.com:3478','turn:us-0.turn.peerjs.com:3478'],username:'peerjs',credential:'peerjsp'},
+  {urls:['turn:openrelay.metered.ca:80','turn:openrelay.metered.ca:443','turn:openrelay.metered.ca:443?transport=tcp'],username:'openrelayproject',credential:'openrelayproject'}]}};
+// coming back to the page (after sharing the code in another app) re-attaches the room
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||!net.peer||LOCAL)return;
+  try{if(net.peer.disconnected&&!net.peer.destroyed)net.peer.reconnect();}catch(e){}
+});
 function hostRoom(){
   return new Promise((res,rej)=>{
     const code=String(Math.floor(1000+Math.random()*9000));
     net.host=true;net.code=code;
     if(LOCAL){net.bc=new BroadcastChannel('featu-'+code);net.bc.onmessage=e=>onRaw(e.data);res(code);return;}
-    const p=new Peer(peerId(code));net.peer=p;
+    const p=new Peer(peerId(code),PEER_OPTS);net.peer=p;
     p.on('open',()=>res(code));
     p.on('error',e=>{if(e.type==='unavailable-id'){p.destroy();hostRoom().then(res,rej);}else if(!net.ready)rej(e);else toast('연결이 불안정해요: '+e.type);});
     p.on('connection',c=>{c.on('data',d=>onRaw(d,c));c.on('close',()=>{const pid=c.__pid;if(pid){net.conns.delete(pid);delete room.players[pid];broadcastState();}});});
     p.on('disconnected',()=>{try{p.reconnect();}catch(e){}});
   });
 }
-function joinRoom(code){
+function joinOnce(code,wait){
   return new Promise((res,rej)=>{
-    net.host=false;net.code=code;
-    if(LOCAL){net.bc=new BroadcastChannel('featu-'+code);net.bc.onmessage=e=>onRaw(e.data);setTimeout(()=>{netSend({type:'hello'});res();},50);return;}
-    const p=new Peer();net.peer=p;let done=false;
+    const p=new Peer(PEER_OPTS);net.peer=p;let done=false;
+    const fail=e=>{if(done)return;done=true;try{p.destroy();}catch(_){}rej(e);};
     p.on('open',()=>{
       const c=p.connect(peerId(code),{reliable:true});net.hostConn=c;
-      c.on('open',()=>{done=true;netSend({type:'hello'});res();});
+      c.on('open',()=>{if(done)return;done=true;netSend({type:'hello'});res();});
       c.on('data',d=>onRaw(d));
-      c.on('close',()=>{if(screenNow!=='home'){toast('방장과 연결이 끊어졌어요');leaveRoom();}});
+      c.on('close',()=>{if(done&&screenNow!=='home'){toast('방장과 연결이 끊어졌어요');leaveRoom();}});
+      c.on('error',e=>fail(e||{type:'conn'}));
     });
-    p.on('error',e=>{if(!done)rej(e);else toast('연결이 불안정해요');});
-    setTimeout(()=>{if(!done)rej({type:'timeout'});},12000);
+    p.on('error',e=>{if(!done)fail(e);else toast('연결이 불안정해요');});
+    setTimeout(()=>fail({type:'timeout'}),wait);
   });
+}
+async function joinRoom(code){
+  net.host=false;net.code=code;
+  if(LOCAL){net.bc=new BroadcastChannel('featu-'+code);net.bc.onmessage=e=>onRaw(e.data);await new Promise(r=>setTimeout(r,50));netSend({type:'hello'});return;}
+  let last=null;
+  for(let i=0;i<3;i++){
+    if(i)$('homeErr').textContent='다시 연결해 보는 중… ('+(i+1)+'/3)';
+    try{await joinOnce(code,15000);return;}catch(e){last=e;await new Promise(r=>setTimeout(r,1500));}
+  }
+  throw last;
 }
 function leaveRoom(){
   stopPlay();
@@ -575,7 +595,7 @@ async function doJoin(code){
   if(!/^\d{4}$/.test(code)){$('homeErr').textContent='방 번호 4자리를 입력해 주세요';return;}
   $('homeErr').textContent='들어가는 중…';
   try{await joinRoom(code);net.ready=true;enterLobby();syncClock();}
-  catch(e){$('homeErr').textContent=e&&e.type==='peer-unavailable'?'그 번호의 방이 없어요. 번호를 다시 확인해 주세요':'방에 들어가지 못했어요. 번호와 인터넷 연결을 확인해 주세요';try{net.peer&&net.peer.destroy();}catch(_){}}
+  catch(e){$('homeErr').textContent=(e&&e.type==='peer-unavailable'?'그 번호의 방을 찾지 못했어요. 방장 휴대폰에서 방 화면이 켜져 있는지 확인해 주세요':e&&e.type==='timeout'?'방장 휴대폰과 연결되지 않았어요. 둘 다 같은 와이파이에 연결해 보세요':'방에 들어가지 못했어요. 번호와 인터넷 연결을 확인해 주세요')+' ('+((e&&e.type)||'error')+')';try{net.peer&&net.peer.destroy();}catch(_){}}
 }
 $('joinBtn').addEventListener('click',()=>doJoin($('codeIn').value.trim()));
 $('codeIn').addEventListener('keydown',e=>{if(e.key==='Enter')doJoin($('codeIn').value.trim());});
