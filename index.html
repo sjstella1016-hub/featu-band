@@ -274,7 +274,9 @@ function unlockAudio(){
 }
 async function loadStem(song,name){
   try{
-    const r=await fetch(BASE+'songs/'+song+'/'+name+'.mp3');if(!r.ok)throw 0;
+    const dirs=['songs/'];for(const n of ['1','2','3'])for(const f of ['NFD','NFC'])dirs.push(encodeURIComponent(('올리기'+n).normalize(f))+'/songs/');
+    let r=null;for(const d of dirs){try{const q=await fetch(BASE+d+song+'/'+name+'.mp3');if(q.ok){r=q;break;}}catch(e){}}
+    if(!r)throw 0;
     const b=await ac.decodeAudioData(await r.arrayBuffer());
     const s=SONGS.find(x=>x.id===song),a=Math.floor((s.start||0)*b.sampleRate),z=s.end>s.start?Math.min(b.length,Math.floor(s.end*b.sampleRate)):b.length;
     if(a===0&&z===b.length)return b;
