@@ -143,10 +143,10 @@ p.lead{color:#cfcfcf;line-height:1.6;margin:0 0 24px;font-size:15px}
   <h2>곡</h2>
   <div class="songs" id="songs"></div>
   <div class="songname" id="songName"></div>
-  <h2>내 세션</h2>
+  <h2>포지션 선택</h2>
   <div class="roles" id="roles"></div>
-  <h2>내 얼굴 넣기 <span class="note">(선택)</span></h2>
-  <div class="selfie"><div class="face" id="face"></div><div><button class="btn ghost" id="selfieBtn" type="button" style="padding:10px 16px;font-size:15px;margin:0">셀카 찍기</button><div class="note" style="margin-top:6px">찍은 얼굴이 포스터 속 내 세션 자리에 들어가요</div></div></div>
+  <h2>멤버 프로필 등록 <span class="note">(선택)</span></h2>
+  <div class="selfie"><div class="face" id="face"></div><div><button class="btn ghost" id="selfieBtn" type="button" style="padding:10px 16px;font-size:15px;margin:0">프로필 촬영</button><div class="note" style="margin-top:6px">사진을 찍고 밴드의 공식 포스터에 합류하세요!</div></div></div>
   <h2 id="membersH">멤버</h2>
   <ul class="players" id="players"></ul>
   <div class="err" id="lobbyErr" role="alert"></div>
@@ -161,7 +161,6 @@ p.lead{color:#cfcfcf;line-height:1.6;margin:0 0 24px;font-size:15px}
   <canvas id="poster"></canvas>
   <canvas id="pad"></canvas>
   <div id="hudTop"><div class="me" id="meName"></div><div style="display:flex;align-items:flex-start"><div class="score" id="score"></div><button id="leave" type="button">나가기</button></div></div>
-  <button id="motionBtn" type="button" hidden>흔들어서 연주 켜기</button>
   <div id="judge"></div>
   <div id="count" hidden></div>
 </section>
@@ -208,8 +207,8 @@ const POS={
 let DEFAULT_POS=POS.hightide;
 let MODE='band';
 const ROLES=[
-  {id:'guitar',name:'기타',col:'#FE9458',how:'↓는 아래로, ↑는 위로 줄을 쓸어요. 휴대폰을 흔들어도 돼요'},
-  {id:'bass',name:'베이스',col:'#619BD0',how:'"둥"이 뜰 때 줄을 톡 튕겨요'},
+  {id:'guitar',name:'기타',col:'#FE9458',how:'다가오는 색깔에 맞춰 같은 색 줄을 톡 튕겨요'},
+  {id:'bass',name:'베이스',col:'#619BD0',how:'다가오는 색깔에 맞춰 같은 색 줄을 톡 튕겨요'},
   {id:'drums',name:'드럼',col:'#F7A99A',how:'"쿵"은 왼쪽, "짝"은 오른쪽 패드를 두드려요'}];
 const SESSIONS=ROLES;
 const roleOf=id=>ROLES.find(r=>r.id===id);
@@ -323,7 +322,7 @@ function demoCue(role){
 /* ================= timing cues (same as the big-screen version) ================= */
 const EIGHTH=.25;
 const PATTERNS={
-  guitar:{0:'↓',2:'↓',3:'↑',5:'↑',6:'↓',7:'↑'},
+  guitar:{0:'♪',2:'♪',3:'♪',5:'♪',6:'♪',7:'♪'},
   drums:{0:'쿵',2:'짝',3:'쿵',4:'쿵',6:'짝'},
   bass:{0:'둥',3:'둥',4:'둥',7:'둥'}
 };
@@ -377,7 +376,7 @@ function songCues(bufs,len){
   const out={};
   SESSIONS.forEach(s=>{
     const env=envs[s.id],on=[],st=[],lab=[];
-    const label=j=>s.id==='guitar'?(j%2?'↑':'↓'):s.id==='drums'?((j%8===2||j%8===6)?'짝':'쿵'):'둥';
+    const label=j=>s.id==='guitar'?'♪':s.id==='drums'?((j%8===2||j%8===6)?'짝':'쿵'):'둥';
     const slots=[];for(let j=0;ph+j*E<len-.3;j++)slots.push(ph+j*E);
     let str=[],act=[];
     if(env){
@@ -399,6 +398,28 @@ function songCues(bufs,len){
   return out;
 }
 
+/* ---- string lanes for guitar and bass: each beat gets one coloured string.
+   Brighter, higher notes go to the lower strings and deeper notes to the upper ones, judged from how often
+   the part's own sound crosses zero just after each beat; bars with no sound get a simple pattern. */
+const LANES6=['#FE9458','#AFACD0','#FFD66B','#619BD0','#F7A99A','#8FD6C4'];
+let LANES=LANES6.slice(0,4);
+const nLanes=()=>myRole==='guitar'?6:4;
+function addLanes(c,buf,N){
+  if(!c||!c.on.length)return;
+  const n=c.on.length,v=new Float32Array(n);
+  if(buf){
+    const sr=buf.sampleRate,d=buf.getChannelData(0),d2=buf.numberOfChannels>1?buf.getChannelData(1):d,W=Math.round(sr*.09);
+    for(let i=0;i<n;i++){const a=Math.round((c.on[i]+.015)*sr);let z=0,e=0,p=0;
+      for(let k=0;k<W&&a+k<d.length;k++){const x=d[a+k]+d2[a+k];e+=x*x;if((x>=0)!==(p>=0))z++;p=x;}
+      v[i]=e>1e-6?z:-1;}
+  }else for(let i=0;i<n;i++)v[i]=-1;
+  const ok=[...v].filter(x=>x>=0).sort((a,b)=>a-b),q=k=>ok[Math.floor(ok.length*k)];
+  c.lane=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    if(v[i]<0||ok.length<8){c.lane[i]=(N===6?[0,3,2,4,1,3,5,2]:[0,2,1,3,1,2,0,3])[i%8];continue;}
+    let L=0;while(L<N-1&&v[i]>=q((L+1)/N))L++;c.lane[i]=L;
+  }
+}
 function cueAt(c,t,L){
   if(!c||t<0)return null;
   const on=c.on;let lo=0,hi=on.length;while(lo<hi){const m=(lo+hi)>>1;if(on[m]<=t)lo=m+1;else hi=m;}
@@ -560,7 +581,7 @@ function renderLobby(){
     const who=Object.entries(room.players).find(([k,v])=>v.role===r.id);
     const b=document.createElement('button');b.type='button';b.style.setProperty('--c',r.col);
     b.innerHTML='<b></b><span></span>';b.querySelector('b').textContent=r.name;
-    b.querySelector('span').textContent=who?(who[0]===myId?'내가 맡음':'친구 '+room.players[who[0]].n+' 맡음'):'비어 있어요';
+    b.querySelector('span').textContent=who?(who[0]===myId?'합류 완료!':'친구 '+room.players[who[0]].n+' 맡음'):'멤버 모집 중';
     b.setAttribute('aria-pressed',String(myRole===r.id));if(who&&who[0]!==myId)b.classList.add('taken');
     b.addEventListener('click',()=>{if(who&&who[0]!==myId){toast('다른 친구가 맡았어요');return;}myRole=myRole===r.id?null:r.id;pick();});
     rb.appendChild(b);
@@ -603,7 +624,7 @@ async function prepareMine(){
   mine.len=any?any.duration:DEMO_LEN;
   const real={};for(const k in avail)if(avail[k])real[k]=avail[k];
   const all=Object.keys(real).length?songCues(real,mine.len):steadyCues(mine.len,STEP);
-  mine.cue=myRole?all[myRole]:null;mine.ok=true;
+  mine.cue=myRole?all[myRole]:null;if(myRole==='guitar'||myRole==='bass'){LANES=LANES6.slice(0,nLanes());addLanes(mine.cue,buf,nLanes());}mine.ok=true;
   setReady(true);
 }
 function setReady(ok){
@@ -708,10 +729,11 @@ async function locate(im,id){
 /* ================= play ================= */
 const cv=$('poster'),g=cv.getContext('2d'),pad=$('pad'),pg=pad.getContext('2d');
 let playing=false,t0Audio=0,sources=[],score={hit:0,good:0,combo:0,best:0},lights={},hold=0,raf=0,wake=null;
+function padH(){LTOP=myRole==='guitar'?.2:.3;LBOT=myRole==='guitar'?.94:.9;return myRole==='guitar'?.64:.46;}
 function fit(){
   const d=Math.min(2,devicePixelRatio||1);
   cv.width=Math.round(innerWidth*d);cv.height=Math.round(innerHeight*d);
-  pad.width=Math.round(innerWidth*d);pad.height=Math.round(innerHeight*.46*d);
+  const ph=padH();pad.style.height=(ph*100)+'%';pad.width=Math.round(innerWidth*d);pad.height=Math.round(innerHeight*ph*d);
 }
 addEventListener('resize',fit);
 $('startBtn').addEventListener('click',()=>{
@@ -725,8 +747,7 @@ async function startPlay(atHost){
   screenNow='play';show('play');fit();
   score={hit:0,good:0,combo:0,best:0,miss:0};lights={};taps=[];judgeIdx=0;lookUntil=0;lookRole=null;look=0;
   const r=roleOf(myRole);
-  $('meName').textContent=r?'내 세션 · '+r.name:'관객';
-  $('motionBtn').hidden=!(r&&(myRole==='guitar'||myRole==='drums'))||motionOn;
+  $('meName').textContent=r?'포지션 · '+r.name:'관객';
   try{wake=await navigator.wakeLock?.request('screen');}catch(e){}
   // turn the host's start moment into this phone's audio clock
   const localStart=atHost-(net.host?0:net.offset);
@@ -765,15 +786,17 @@ const songPos=()=>ac?ac.currentTime-(ac.outputLatency||0)-t0Audio:-1;
 
 /* ---- hits: open my part's sound for a moment, judge the timing, tell the others ---- */
 const HOLD={drums:1.1,bass:1.3,guitar:1.3};   // keeps ringing through short gaps between strokes
-function myHit(power){
+function myHit(power,lane){
   if(!playing||!myRole)return;
   const t=ac.currentTime;
   gainMine.gain.cancelScheduledValues(t);
   gainMine.gain.setTargetAtTime(1,t,.008);
   gainMine.gain.setTargetAtTime(0,t+HOLD[myRole],.12);
-  const tp=songPos();taps.push(tp);if(taps.length>40)taps.shift();
+  const tp=songPos();taps.push({t:tp,lane:lane==null?-1:lane});if(taps.length>40)taps.shift();
   const q=cueAt(mine.cue,tp,mine.len);
-  if(q){const d=Math.min(q.prev,q.next);if(d<.11)judge('좋아요!',roleOf(myRole).col);else if(d<.2)judge('괜찮아요','#ddd');}
+  if(q){const c=mine.cue,near=q.prev<q.next?q.lo-1:q.lo,d=Math.min(q.prev,q.next),want=c.lane&&near>=0&&near<c.lane.length?c.lane[near]:-1;
+    if(d<.2&&want>=0&&lane!=null&&lane!==want)judge('다른 줄!',LANES[want]);
+    else if(d<.11)judge('좋아요!',want>=0?LANES[want]:roleOf(myRole).col);else if(d<.2)judge('괜찮아요','#ddd');}
   score.hit++;
   onHit(myRole,power||1);
   netSend({type:'hit',role:myRole,p:power||1});
@@ -788,7 +811,8 @@ function judgeTick(now){
   const on=mine.cue.on;
   while(judgeIdx<on.length&&on[judgeIdx]<t-.22){
     const T=on[judgeIdx++];if(t-T>1)continue;
-    if(taps.some(x=>Math.abs(x-T)<.22)){score.good++;score.combo++;score.best=Math.max(score.best,score.combo);}
+    const want=mine.cue.lane?mine.cue.lane[judgeIdx-1]:-1;
+    if(taps.some(x=>Math.abs(x.t-T)<.22&&(want<0||x.lane<0||x.lane===want))){score.good++;score.combo++;score.best=Math.max(score.best,score.combo);}
     else{score.miss++;score.combo=0;lookUntil=now+1500;lookRole=myRole;judge('박자를 놓쳤어요!','#F7A99A');netSend({type:'miss',role:myRole});}
   }
 }
@@ -801,18 +825,13 @@ pad.addEventListener('pointerdown',e=>{
   const r=pad.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
   touches.set(e.pointerId,{x,y,t:performance.now(),lastY:y,acc:0});
   if(myRole==='drums'){padFlash[x<.5?0:1]=performance.now();myHit(1);}
-  else if(myRole==='bass'){padFlash[Math.min(3,Math.floor(y*4))]=performance.now();myHit(1);}
-  else if(myRole==='guitar'){myHit(.8);strumFx=performance.now();}
+  else if(myRole==='bass'||myRole==='guitar'){const L=laneAt(y);if(L<0)return;padFlash[L]=performance.now();myHit(1,L);}
 });
-pad.addEventListener('pointermove',e=>{
-  const s=touches.get(e.pointerId);if(!s||myRole!=='guitar')return;
-  const r=pad.getBoundingClientRect(),y=(e.clientY-r.top)/r.height;
-  s.acc+=Math.abs(y-s.lastY);s.lastY=y;
-  // every sweep across about a third of the strings counts as another strum
-  if(s.acc>.32){s.acc=0;myHit(1);strumFx=performance.now();}
-});
+let LTOP=.3,LBOT=.9;
+function laneY(i){return LTOP+(LBOT-LTOP)*i/(nLanes()-1);}
+function laneAt(y){const n=nLanes()-1;if(y<LTOP-.6/n)return -1;return clamp(Math.round((y-LTOP)/(LBOT-LTOP)*n),0,n);}
 ['pointerup','pointercancel'].forEach(ev=>pad.addEventListener(ev,e=>touches.delete(e.pointerId)));
-let padFlash=[0,0,0,0],strumFx=0;
+let padFlash=[0,0,0,0,0,0],strumFx=0;
 
 /* ---- shaking the phone: strum for guitar, a stick hit for drums ---- */
 let motionOn=false,lastShake=0;
@@ -822,11 +841,7 @@ function onMotion(e){
   const now=performance.now();
   if(m>13&&now-lastShake>(myRole==='drums'?140:170)){lastShake=now;myHit(clamp(m/25,.5,1));if(myRole==='drums')padFlash[0]=padFlash[1]=now;else strumFx=now;}
 }
-$('motionBtn').addEventListener('click',async()=>{
-  try{if(typeof DeviceMotionEvent!=='undefined'&&DeviceMotionEvent.requestPermission){const p=await DeviceMotionEvent.requestPermission();if(p!=='granted'){toast('동작 감지를 허용해야 흔들어서 연주할 수 있어요');return;}}
-    addEventListener('devicemotion',onMotion);motionOn=true;$('motionBtn').hidden=true;toast('이제 휴대폰을 흔들어도 연주돼요');}
-  catch(e){toast('이 휴대폰에서는 흔들기를 쓸 수 없어요');}
-});
+
 
 /* ---- drawing ---- */
 const faceCache=new Map();
@@ -873,11 +888,12 @@ function frame(){
       g.save();g.lineCap='round';g.textAlign='center';g.textBaseline='middle';
       g.globalAlpha=.9;g.strokeStyle='rgba(255,255,255,.85)';g.lineWidth=lw;g.beginPath();g.arc(x,y,R0,0,Math.PI*2);g.stroke();
       for(let j=2;j>=0;j--){const idx=q.lo+j;if(idx>=c.on.length)continue;const d=c.on[idx]-t;if(d>LEAD||d<0)continue;
-        const k=d/LEAD,rr=R0*(1+k*1.9);g.globalAlpha=.3+.7*(1-k);g.strokeStyle=r.col;g.lineWidth=lw*(j?.8:1.1);g.beginPath();g.arc(x,y,rr,0,Math.PI*2);g.stroke();
-        const lab=c.lab&&c.lab[idx];if(lab){g.fillStyle=r.col;g.font=Math.round(R0*.42)+'px "Black Han Sans", Pretendard, sans-serif';g.strokeStyle='rgba(8,15,17,.85)';g.lineWidth=Math.max(3,R0*.08);g.strokeText(lab,x,y-rr);g.fillText(lab,x,y-rr);}}
-      if(flash>.04){const lab=c.lab&&q.lo>0?c.lab[q.lo-1]:'';g.globalAlpha=flash;g.fillStyle=r.col;g.shadowColor=r.col;g.shadowBlur=R0*.8;
+        const lc=c.lane?LANES[c.lane[idx]]:r.col;
+        const k=d/LEAD,rr=R0*(1+k*1.9);g.globalAlpha=.3+.7*(1-k);g.strokeStyle=lc;g.lineWidth=lw*(j?.8:1.1);g.beginPath();g.arc(x,y,rr,0,Math.PI*2);g.stroke();
+        const lab=c.lane?'':c.lab&&c.lab[idx];if(c.lane){g.fillStyle=lc;g.beginPath();g.arc(x,y-rr,R0*.16,0,Math.PI*2);g.fill();}if(lab){g.fillStyle=r.col;g.font=Math.round(R0*.42)+'px "Black Han Sans", Pretendard, sans-serif';g.strokeStyle='rgba(8,15,17,.85)';g.lineWidth=Math.max(3,R0*.08);g.strokeText(lab,x,y-rr);g.fillText(lab,x,y-rr);}}
+      if(flash>.04){const lab=c.lane?'♪':c.lab&&q.lo>0?c.lab[q.lo-1]:'',fc=c.lane&&q.lo>0?LANES[c.lane[q.lo-1]]:r.col;g.globalAlpha=flash;g.fillStyle=fc;g.shadowColor=fc;g.shadowBlur=R0*.8;
         g.beginPath();g.arc(x,y,R0*(1+.1*flash),0,Math.PI*2);g.fill();g.shadowBlur=0;g.fillStyle='#080F11';
-        g.font=Math.round(R0*(/[↑↓]/.test(lab)?1.1:.7))+'px "Black Han Sans", Pretendard, sans-serif';g.fillText(lab||'지금!',x,y+R0*.04);}
+        g.font=Math.round(R0*.7)+'px "Black Han Sans", Pretendard, sans-serif';g.fillText(lab||'지금!',x,y+R0*.04);}
       g.restore();
     }
   }
@@ -909,15 +925,28 @@ function drawPad(now,t){
       pg.lineWidth=Math.max(3,H*.02)*(1+beat*.8);pg.strokeStyle='rgba(255,255,255,'+(.5+beat*.5)+')';pg.stroke();
       pg.fillStyle='#fff';pg.textAlign='center';pg.font='800 '+Math.round(H*.08)+'px Pretendard, sans-serif';pg.fillText(i?'짝':'쿵',cx,cy+H*.03);});
   }else{
-    const n=myRole==='bass'?4:6,top=H*.3,bot=H*.92;
-    for(let i=0;i<n;i++){const y=top+(bot-top)*i/(n-1),f=myRole==='bass'?Math.exp(-(now-padFlash[i])/200):Math.exp(-(now-strumFx)/180);
-      const amp=f*H*.025*Math.sin(now/18+i);
-      pg.strokeStyle='rgba(255,255,255,'+(.45+.5*Math.max(f,beat*.6))+')';pg.lineWidth=(myRole==='bass'?H*.022:H*.012)*(1+i*.12);
-      pg.beginPath();pg.moveTo(W*.04,y);pg.quadraticCurveTo(W*.5,y+amp,W*.96,y);pg.stroke();}
-    pg.fillStyle=r.col;pg.globalAlpha=.25+beat*.6;pg.fillRect(0,H*.22,W,H*.012);pg.globalAlpha=1;
-    if(myRole==='guitar'){const lab=q&&mine.cue.lab?mine.cue.lab[q.lo]:'';if(lab){pg.fillStyle=r.col;pg.globalAlpha=.85;pg.font=Math.round(H*.3)+'px "Black Han Sans", Pretendard, sans-serif';pg.textAlign='right';pg.fillText(lab,W*.97,H*.7);pg.globalAlpha=1;}}
+    const c=mine.cue,HX=W*.14,LEAD=1.3,NL=nLanes(),rad=Math.min(H*(NL===6?.05:.075),W*.06);
+    // hit line
+    pg.strokeStyle='rgba(255,255,255,'+(.35+beat*.5)+')';pg.lineWidth=Math.max(2,W*.006);
+    pg.beginPath();pg.moveTo(HX,H*(LTOP-.08));pg.lineTo(HX,H*(LBOT+.07));pg.stroke();
+    for(let i=0;i<NL;i++){const y=H*laneY(i),f=Math.exp(-(now-padFlash[i])/200),amp=f*H*.03*Math.sin(now/18+i);
+      // which string is up next glows a little before its beat
+      let soon=0;if(c&&c.lane&&q&&q.lo<c.on.length&&c.lane[q.lo]===i)soon=clamp(1-(c.on[q.lo]-t)/.6,0,1);
+      pg.globalAlpha=.55+.45*Math.max(f,soon);pg.strokeStyle=LANES[i];pg.lineWidth=(myRole==='bass'?H*.03:H*.012)*(1+(NL-1-i)*.15)*(1+f*.5);
+      pg.beginPath();pg.moveTo(W*.04,y);pg.quadraticCurveTo(W*.5,y+amp,W*.98,y);pg.stroke();
+      pg.globalAlpha=1;pg.fillStyle=LANES[i];pg.beginPath();pg.arc(HX,y,rad*(.55+.45*f),0,Math.PI*2);pg.fill();
+      pg.strokeStyle='#fff';pg.lineWidth=Math.max(2,rad*.15);pg.beginPath();pg.arc(HX,y,rad,0,Math.PI*2);pg.globalAlpha=.6+.4*soon;pg.stroke();pg.globalAlpha=1;}
+    // notes slide along their string toward the hit line
+    if(c&&c.lane&&q){
+      for(let j=Math.max(0,q.lo-2);j<c.on.length;j++){const d=c.on[j]-t;if(d>LEAD)break;if(d<-.15)continue;
+        const y=H*laneY(c.lane[j]),x=HX+(W*.98-HX)*Math.max(0,d)/LEAD,a=d<0?1+d/.15:1;
+        pg.globalAlpha=a;pg.fillStyle=LANES[c.lane[j]];pg.shadowColor=LANES[c.lane[j]];pg.shadowBlur=rad*.8;
+        pg.beginPath();pg.arc(x,y,rad*.8,0,Math.PI*2);pg.fill();pg.shadowBlur=0;
+        pg.strokeStyle='rgba(8,15,17,.7)';pg.lineWidth=Math.max(2,rad*.12);pg.stroke();}
+      pg.globalAlpha=1;
+    }
   }
-  pg.fillStyle='rgba(255,255,255,.75)';pg.textAlign='center';pg.font='600 '+Math.round(H*.065)+'px Pretendard, sans-serif';pg.fillText(r.how,W/2,H*.16);
+  pg.fillStyle='rgba(255,255,255,.75)';pg.textAlign='center';pg.font='600 '+Math.round(H*.065)+'px Pretendard, sans-serif';pg.fillText(r.how,W/2,H*(myRole==='guitar'?.09:.16));
 }
 function snapshot(){
   try{
