@@ -1003,9 +1003,9 @@ const guideAuto=()=>{try{return localStorage.getItem('featu-guide')!=='0'}catch(
 function hudMessage(){
   if(solo&&camOK&&!(guide.on&&guide.step<GUIDE.length)){
     const x=slots[solo];
-    if(performance.now()<game.missMsgUntil){setMsg(game.wrongHand?'WRONG HAND!':'MISS!',game.wrongHand?'쿵은 왼손, 짝은 오른손이에요':'"지금!"이 뜰 때 맞춰 보세요');return;}
+    if(performance.now()<game.missMsgUntil){setMsg(game.wrongHand?'WRONG HAND!':'MISS!',game.wrongHand?'쿵은 왼손, 짝은 오른손이에요':'');return;}
     if(!x.occupied){setMsg('카메라 앞에 서 주세요','화면 어디에 서도 '+x.s.name+' 자리로 들어가요');return;}
-    if(x.on){setMsg(game.combo>=8?'PERFECT! 연속 '+game.combo+'박자':x.s.name+' 연주 중!','"지금!"이 뜰 때 맞춰 계속 연주하세요');return;}
+    if(x.on){setMsg(game.combo>=8?'PERFECT! 연속 '+game.combo+'박자':x.s.name+' 연주 중!','');return;}
     if(x.why&&WHY[solo]&&WHY[solo][x.why]){setMsg(x.s.name+' 동작이 아니에요',WHY[solo][x.why]);return;}
     setMsg(x.s.obj+' 연주하세요!',distanceHint(x)||x.s.hint);return;
   }
@@ -1013,7 +1013,7 @@ function hudMessage(){
     const id=GUIDE[guide.step],x=slots[id];
     if(guide.done){setMsg('잘했어요!','다음 세션으로 넘어가요');return;}
     if(!x.occupied){setMsg(solo?'카메라 앞에 서 주세요':x.s.name+' 자리로 와 주세요',solo?'지금 작게 들리는 소리가 '+x.s.name+' 소리예요':'카메라 앞 '+zoneWord(id)+' 자리예요. 지금 들리는 소리가 '+x.s.name+' 소리예요');return;}
-    if(x.on){setMsg('좋아요! 그대로 계속 '+x.s.obj.replace(/를$/,'')+' 치세요','"지금!"이 뜰 때마다 맞춰 보세요');return;}
+    if(x.on){setMsg('좋아요! 그대로 계속 '+x.s.obj.replace(/를$/,'')+' 치세요','');return;}
     if(x.why&&WHY[id]&&WHY[id][x.why]){setMsg(x.s.name+' 동작이 아니에요',WHY[id][x.why]);return;}
     setMsg(x.s.obj+' 연주해 보세요',distanceHint(x)||x.s.hint);return;
   }
@@ -1908,7 +1908,7 @@ function drawCues(W,H){
     if(base<.05)return;
     if(s.id==='guitar'&&cues&&cues.guitar){drawRail(s,q,x,y,sw,base,shown,W,H,t);return;}
     o.save();o.lineCap='round';
-    const R0=sw*.85,flash=Math.exp(-q.prev/.14),lw=Math.max(4,sw*.07),c=cues[s.id],LEAD=.75;
+    const R0=Math.max(sw*.85,H*.075),flash=Math.exp(-q.prev/.14),lw=Math.max(4,R0*.08),c=cues[s.id],LEAD=.75;
     // the target ring stays put
     o.globalAlpha=base*.9;o.strokeStyle='rgba(255,255,255,.85)';o.lineWidth=lw;
     o.beginPath();o.arc(x,y,R0,0,Math.PI*2);o.stroke();
@@ -1922,7 +1922,7 @@ function drawCues(W,H){
       o.beginPath();o.arc(x,y,rr,0,Math.PI*2);o.stroke();
       // the stroke / drum name rides on the top of its ring
       const lab=c.lab&&c.lab[idx];
-      if(lab){o.fillStyle=col;o.font=Math.round(R0*.42)+'px "Black Han Sans", Pretendard, sans-serif';
+      if(lab){o.fillStyle=col;o.font=Math.round(Math.max(R0*.5,H*.045))+'px "Black Han Sans", Pretendard, sans-serif';
         o.strokeStyle='rgba(8,15,17,.85)';o.lineWidth=Math.max(3,R0*.08);o.strokeText(lab,x,y-rr);o.fillText(lab,x,y-rr);}
     }
     // on the beat: the ring fills with colour and shows which stroke it is
