@@ -741,7 +741,7 @@ function cueTrack(b,id){
   const srt=Float32Array.from(e).sort(),p90=srt[Math.floor(n*.9)]||1e-6;
   // where the part is playing: a half-second average above a fifth of its loud level
   const act=new Uint8Array(n),W=12;let acc=0;
-  for(let i=0;i<n+W;i++){if(i<n)acc+=e[i];if(i-2*W-1>=0)acc-=e[i-2*W-1];const c=i-W;if(c>=0&&c<n)act[c]=acc/(2*W+1)>p90*.2?1:0;}
+  for(let i=0;i<n+W;i++){if(i<n)acc+=e[i];if(i-2*W-1>=0)acc-=e[i-2*W-1];const c=i-W;if(c>=0&&c<n)act[c]=acc/(2*W+1)>p90*.06?1:0;}
   // hits: jumps in loudness that stand out from their neighbourhood
   const le=new Float32Array(n);for(let i=0;i<n;i++)le[i]=Math.log(1+e[i]/p90*20);
   const fl=new Float32Array(n);for(let i=4;i<n;i++){const m=(le[i-1]+le[i-2]+le[i-3]+le[i-4])/4;fl[i]=Math.max(0,le[i]-m);}
@@ -790,7 +790,7 @@ function envOf(b){
   const le=new Float32Array(n);for(let i=0;i<n;i++)le[i]=Math.log(1+e[i]/p90*20);
   const fl=new Float32Array(n);for(let i=4;i<n;i++)fl[i]=Math.max(0,le[i]-(le[i-1]+le[i-2]+le[i-3]+le[i-4])/4);
   const act=new Uint8Array(n),W=12;let acc=0;
-  for(let i=0;i<n+W;i++){if(i<n)acc+=e[i];if(i-2*W-1>=0)acc-=e[i-2*W-1];const c=i-W;if(c>=0&&c<n)act[c]=acc/(2*W+1)>p90*.2?1:0;}
+  for(let i=0;i<n+W;i++){if(i<n)acc+=e[i];if(i-2*W-1>=0)acc-=e[i-2*W-1];const c=i-W;if(c>=0&&c<n)act[c]=acc/(2*W+1)>p90*.06?1:0;}
   return {fl,act,dt,n};
 }
 function findBeat(env,len){
