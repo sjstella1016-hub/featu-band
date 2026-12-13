@@ -282,9 +282,20 @@ function unlockAudio(){
   }
   ac.resume();
   try{const b=ac.createBuffer(1,1,22050),s=ac.createBufferSource();s.buffer=b;s.connect(ac.destination);s.start();}catch(e){}
-  try{if(!window.__sil){const a=new Audio('data:audio/mp3;base64,SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4Ljc2LjEwMAAAAAAAAAAAAAAA//tQxAADB8AhSmxhIIEVCSiJrDCQBTcu3UrAIwUdkRgQbFAZC1CQEwTJ9mjRvBA4UOLD8nKVOWfh+UlK3z/177OXrfOdKl7pyn3Xf//WreyTRUoAWgBgkOAGbZHBgG1OF6zM82DWbZaUmMBptgQhGjsyYqc9ae9XFz280948NMBWInljyzsNRFLPWdnZGWrddDsjK1unuSrVN9jJsK8KuQtQCtMBjCEtImISdNKJOopIpBFpNSMbIHCSRpRR5iakjTiyzLhchUUBwCgyKiweBv/7UsQbg8isVNoMPMjAAAA0gAAABEVFGmgqK////9bP/6XCykxBTUUzLjEwMKqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq');a.loop=true;a.setAttribute('playsinline','');a.volume=.01;a.play().catch(()=>{});window.__sil=a;}}catch(e){}
+  // the looping track is true digital silence (a WAV of zeros); a tiny looping mp3 clicks over and over on iPhones
+  try{if(!window.__sil){const a=new Audio(silentWav());a.loop=true;a.setAttribute('playsinline','');a.play().catch(()=>{});window.__sil=a;}}catch(e){}
+}
+function silentWav(){
+  const sr=8000,n=sr,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i));};
+  w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);
+  return URL.createObjectURL(new Blob([b],{type:'audio/wav'}));
 }
 async function loadStem(song,name){
+  for(let tries=0;tries<2;tries++){const b=await loadStemOnce(song,name);if(b)return b;}
+  return null;
+}
+async function loadStemOnce(song,name){
   try{
     const dirs=['songs/'];for(const n of ['1','2','3'])for(const f of ['NFD','NFC'])dirs.push(encodeURIComponent(('올리기'+n).normalize(f))+'/songs/');
     let r=null;for(const d of dirs){try{const q=await fetch(BASE+d+song+'/'+name+'.mp3');if(q.ok){r=q;break;}}catch(e){}}
@@ -464,14 +475,14 @@ function peerId(code){return 'featu-band-'+code;}
 function netSend(msg){
   if(MODE==='solo')return;
   msg.from=msg.from||myId;if(net.host)msg.h=1;
-  if(LOCAL){net.bc.postMessage(msg);return;}
+  if(LOCAL){if(net.bc)net.bc.postMessage(msg);return;}
   if(net.host){for(const c of net.conns.values())if(c.open)c.send(msg);}
   else if(net.hostConn&&net.hostConn.open)net.hostConn.send(msg);
 }
 function sendTo(pid,msg){
   if(MODE==='solo')return;
   msg.from=myId;msg.to=pid;if(net.host)msg.h=1;
-  if(LOCAL){net.bc.postMessage(msg);return;}
+  if(LOCAL){if(net.bc)net.bc.postMessage(msg);return;}
   const c=net.conns.get(pid);if(c&&c.open)c.send(msg);
 }
 function onRaw(msg,conn){
@@ -549,6 +560,10 @@ function broadcastState(){if(!net.host)return;netSend({type:'state',room});rende
 function handle(msg){
   const t=msg.type;
   if(net.host){
+    if(t==='hello'&&!room.players[msg.from]&&Object.keys(room.players).length>=MAX_PLAYERS){
+      // the band has three positions: a fourth person is told the band is full
+      sendTo(msg.from,{type:'full'});const c=net.conns.get(msg.from);
+      setTimeout(()=>{try{c&&c.close();}catch(e){}net.conns.delete(msg.from);},800);return;}
     if(t==='hello'){room.players[msg.from]=room.players[msg.from]||{role:null,ready:false,n:Object.keys(room.players).length+1};broadcastState();
       for(const pid in selfies)sendTo(msg.from,{type:'selfie',pid,img:selfies[pid]});return;}
     if(t==='ping'){sendTo(msg.from,{type:'pong',t0:msg.t0,th:performance.now()});return;}
@@ -566,6 +581,7 @@ function handle(msg){
   // players
   if(t==='state'){const prevSong=room.song,wasRunning=room.running;room=msg.room;renderLobby();if(room.song!==prevSong)prepareMine();if(wasRunning&&!room.running&&screenNow==='play')finishPlay(songPos()<(mine.len||DEMO_LEN)-1);return;}
   if(t==='pong'){const t1=performance.now(),rtt=t1-msg.t0;if(rtt<net.rtt){net.rtt=rtt;net.offset=msg.th-(msg.t0+t1)/2;}return;}
+  if(t==='full'){leaveRoom();$('bandBox').hidden=false;$('homeErr').textContent='이미 밴드가 꽉 찼어요 (3/3). 자리가 나면 다시 들어와 주세요';return;}
   if(t==='deny'){myRole=null;toast('다른 친구가 먼저 골랐어요');renderLobby();return;}
   if(t==='selfie'){selfies[msg.pid||msg.from]=msg.img;renderLobby();return;}
   if(t==='start'){startPlay(msg.at);return;}
@@ -574,6 +590,7 @@ function handle(msg){
   if(t==='miss'){othersMissed(msg.role);return;}
   if(t==='bye'&&msg.from===hostPid()){toast('방장이 나갔어요');leaveRoom();}
 }
+const MAX_PLAYERS=3;
 function hostPid(){return room.hostId;}
 async function syncClock(){net.rtt=999;for(let i=0;i<8;i++){netSend({type:'ping',t0:performance.now()});await new Promise(r=>setTimeout(r,120));}}
 
@@ -634,7 +651,7 @@ function renderLobby(){
   });
   const pl=$('players');pl.innerHTML='';
   Object.entries(room.players).sort((a,b)=>a[1].n-b[1].n).forEach(([pid,p])=>{const li=document.createElement('li');li.className=p.ready&&p.role?'ok':'';li.innerHTML='<i></i>';
-    li.append((pid===myId?'나':'친구 '+p.n)+(pid===room.hostId?' (방장)':'')+' · '+(p.role?roleOf(p.role).name:'세션 고르는 중')+(p.role&&!p.ready?' · 준비 중':''));pl.appendChild(li);});
+    li.append((pid===myId?'나':'친구 '+p.n)+(pid===room.hostId?' (방장)':'')+' · '+(p.role?roleOf(p.role).name:'포지션 고르는 중')+(p.role&&!p.ready?' · 준비 중':''));pl.appendChild(li);});
   if(selfies[myId])$('face').style.backgroundImage="url('"+selfies[myId]+"')";
   const ps=Object.values(room.players),withRole=ps.filter(p=>p.role);
   $('startBtn').hidden=!net.host;$('waitNote').hidden=net.host;
@@ -663,10 +680,19 @@ async function prepareMine(){
   loadBackdrop(room.song);
   if(!myRole&&!net.host)return;
   unlockAudio();
-  const [buf,vox,...backs]=await Promise.all([myRole?loadStem(room.song,myRole):null,net.host?loadStem(room.song,'vocals'):null,...backRoles.map(r=>loadStem(room.song,r))]);
-  if(mine.key!==key)return;
-  mine.buf=buf;mine.vox=vox;backRoles.forEach((r,i)=>mine.back[r]=backs[i]);
-  const avail={...mine.back};if(buf)avail[myRole]=buf;
+  // one file at a time, and the unused parts mixed into a single track, so phones don't run out of memory
+  const buf=myRole?await loadStem(room.song,myRole):null;if(mine.key!==key)return;
+  const vox=net.host?await loadStem(room.song,'vocals'):null;if(mine.key!==key)return;
+  let mix=null;
+  for(const r of backRoles){
+    const b=await loadStem(room.song,r);if(mine.key!==key)return;if(!b)continue;
+    if(!mix){mix=b;continue;}
+    for(let c=0;c<mix.numberOfChannels;c++){const d=mix.getChannelData(c),e=b.getChannelData(Math.min(c,b.numberOfChannels-1)),n=Math.min(d.length,e.length);for(let i=0;i<n;i++)d[i]+=e[i];}
+  }
+  mine.buf=buf;mine.vox=vox;mine.back=mix?{mix}:{};mine.backRoles=backRoles;
+  // the made-up demo band only plays when none of the song's files could be loaded
+  mine.demo=!(buf||vox||mix);
+  const avail={};if(mix)avail.mix=mix;if(buf)avail[myRole]=buf;
   const any=Object.values(avail).find(Boolean)||vox;
   mine.len=any?any.duration:DEMO_LEN;
   const real={};for(const k in avail)if(avail[k])real[k]=avail[k];
@@ -809,11 +835,12 @@ async function startPlay(atHost){
   gainMine.gain.cancelScheduledValues(0);gainMine.gain.value=0;
   gainVox.gain.cancelScheduledValues(0);gainVox.gain.value=net.host?.9:0;
   if(mine.buf){const s=ac.createBufferSource();s.buffer=mine.buf;s.connect(gainMine);s.start(when);sources.push(s);}
-  else if(myRole)startDemo(myRole,gainMine,when,mine.len||DEMO_LEN);
-  if(net.host){if(mine.vox){const s=ac.createBufferSource();s.buffer=mine.vox;s.connect(gainVox);s.start(when);sources.push(s);}else startDemo('vocals',gainVox,when,mine.len||DEMO_LEN);
+  else if(myRole&&mine.demo)startDemo(myRole,gainMine,when,mine.len||DEMO_LEN);
+  if(net.host){if(mine.vox){const s=ac.createBufferSource();s.buffer=mine.vox;s.connect(gainVox);s.start(when);sources.push(s);}else if(mine.demo)startDemo('vocals',gainVox,when,mine.len||DEMO_LEN);
     // parts nobody is playing keep going on the host phone
     gainBack.gain.cancelScheduledValues(0);gainBack.gain.value=.9;
-    for(const r in mine.back){if(mine.back[r]){const s=ac.createBufferSource();s.buffer=mine.back[r];s.connect(gainBack);s.start(when);sources.push(s);}else startDemo(r,gainBack,when,mine.len||DEMO_LEN);}}
+    if(mine.back.mix){const s=ac.createBufferSource();s.buffer=mine.back.mix;s.connect(gainBack);s.start(when);sources.push(s);}
+    else if(mine.demo)(mine.backRoles||[]).forEach(r=>startDemo(r,gainBack,when,mine.len||DEMO_LEN));}
   playing=true;cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);
 }
 function stopPlay(){
