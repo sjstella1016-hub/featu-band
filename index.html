@@ -111,7 +111,7 @@ p.lead{color:#cfcfcf;line-height:1.6;margin:0 0 24px;font-size:15px}
 /* ===== K style: dark poster photo, sky-blue logo, white type with black outlines, crayon doodles ===== */
 :root{--bg:#0B1424;--bg2:rgba(10,10,12,.55);--ink:#FFFFFF;--muted:#C9D6E8;--line:#0A0A0C;--sky:#63B0E8;--pink:#E0559A;--k:#0A0A0C}
 html,body{background:var(--bg)}
-.bgphoto{position:fixed;inset:0;z-index:0;background:#0B1424 center/cover no-repeat;filter:grayscale(1) brightness(.5) contrast(1.15);pointer-events:none}
+.bgphoto{position:fixed;inset:0;z-index:0;background:#0B1424 center bottom/auto 175% no-repeat;filter:grayscale(1) brightness(.5) contrast(1.15);pointer-events:none}
 .bgphoto::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,40,80,.6),rgba(8,14,30,.8));mix-blend-mode:multiply}
 #home,#lobby,#result{background:transparent}
 #home>*,#lobby>*,#result>*{position:relative;z-index:1}
@@ -159,7 +159,6 @@ body:not([data-screen=home]) .edge{display:none}
 <body data-screen="home">
 
 <div class="bgphoto" id="bgphoto" aria-hidden="true"></div>
-<div class="edge" aria-hidden="true"><span>F</span><span>E</span><span>A</span><span>T</span><span>U</span></div>
 <section id="home" class="screen">
   <div class="glow" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <div class="logo3d" role="img" aria-label="FEAT.U Be the Band">
