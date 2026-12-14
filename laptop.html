@@ -306,7 +306,7 @@ button{font:inherit;cursor:pointer}
         <path d="M100 66l26 22l-4 24" class="st"/><g class="arm-strum"><path d="M122 112l-6 18" class="mv"/><circle cx="116" cy="130" r="5" class="dot"/></g>
       </svg>
       <div class="tut-name">기타</div><div class="tut-act">오른손 손목 스냅</div>
-      <p>왼손은 넥을 잡은 채로 두고, 오른손 손목을 까딱까딱 위아래로 튕겨요.</p>
+      <p>왼손은 넥을 잡은 채로 두고, 오른손 손목을 까딱까딱 튕겨요. ↓가 오면 아래로, ↑가 오면 위로 쳐야 해요.</p>
     </div>
     <div class="tut-card">
       <svg viewBox="0 0 200 200" aria-hidden="true">
@@ -1007,7 +1007,7 @@ const GCOL={guitar:'#63B0E8',bass:'#F2D94A',drums:'#E0559A'};
 const GWHEN={
   drums:'색깔 원이 흰 원에 닿을 때 내리치세요. <b style="color:#FE9458">쿵</b>이 뜨면 <b>왼손</b>, <b style="color:#619BD0">짝</b>이 뜨면 <b>오른손</b>이에요.',
   bass:'색깔 원이 흰 원에 닿을 때마다 줄을 튕기세요. 원 위의 <b>둥</b>이 칠 타이밍이에요.',
-  guitar:'색깔 원이 흰 원에 닿을 때 손목을 튕기세요. 원 위의 <b>↓</b>는 내려치기, <b>↑</b>는 올려치기예요.'
+  guitar:'색깔 원이 흰 원에 닿을 때 손목을 튕기세요. <b>↓</b>가 오면 아래로, <b>↑</b>가 오면 위로 쳐야 맞아요. 방향이 틀리면 WRONG WAY!가 떠요.'
 };
 const guide={on:false,step:0,prog:0,done:false,last:0};
 const zoneWord=id=>['왼쪽','가운데','오른쪽'][order.indexOf(id)]||'';
@@ -1051,7 +1051,7 @@ const guideAuto=()=>{try{return localStorage.getItem('featu-guide')!=='0'}catch(
 function hudMessage(){
   if(solo&&camOK&&!(guide.on&&guide.step<GUIDE.length)){
     const x=slots[solo];
-    if(performance.now()<game.missMsgUntil){setMsg(game.wrongHand?'WRONG HAND!':'MISS!',game.wrongHand?'쿵은 왼손, 짝은 오른손이에요':'');return;}
+    if(performance.now()<game.missMsgUntil){setMsg(game.wrongHand?'WRONG HAND!':game.wrongDir?'WRONG WAY!':'MISS!',game.wrongHand?'쿵은 왼손, 짝은 오른손이에요':game.wrongDir?'↓는 아래로, ↑는 위로 튕겨요':'');return;}
     if(!x.occupied){setMsg('카메라 앞에 서 주세요','화면 어디에 서도 '+x.s.name+' 자리로 들어가요');return;}
     if(x.on){setMsg(game.combo>=8?'PERFECT! 연속 '+game.combo+'박자':x.s.name+' 연주 중!','');return;}
     if(x.why&&WHY[solo]&&WHY[solo][x.why]){setMsg(x.s.name+' 동작이 아니에요',WHY[solo][x.why]);return;}
@@ -1238,7 +1238,15 @@ function gesture(sl,lm,now,hands){
   const fiL=mode==='pick'&&C.rec.lefty?fingerVec(lm,hands,FW,FH,true):null;
   const wa=mode==='strum'?wristAngle(lm,hands,FW,FH,false):null;
   const waL=mode==='strum'&&C.rec.lefty?wristAngle(lm,hands,FW,FH,true):null;
-  hist.push({t:now,lw:P(lm[15]),rw:P(lm[16]),sw,sy,hy,fi,fiL,wa,waL});
+  let gp=null;
+  if(mode==='strum'){
+    // where the strumming hand is (the middle of the palm if the hand model sees it), to tell a down stroke from an up stroke
+    const W=(!C.rec.lefty||(lm[16]&&lm[16].visibility>.3))?lm[16]:lm[15];
+    if(W&&W.visibility>.3){const h=nearHand(lm,hands,FW,FH,W);
+      if(h)gp={x:h[9].x*FW,y:h[9].y*FH};
+      else{const I=lm[W===lm[15]?19:20];gp=I&&I.visibility>.3?{x:I.x*FW,y:I.y*FH}:{x:W.x*FW,y:W.y*FH};}}
+  }
+  hist.push({t:now,lw:P(lm[15]),rw:P(lm[16]),sw,sy,hy,fi,fiL,wa,waL,gp});
   while(hist.length&&hist[0].t<now-700)hist.shift();
   let v=0,why='',activity=0;
   if(hist.length>4){
@@ -1254,6 +1262,17 @@ function gesture(sl,lm,now,hands){
       const otherStill=O.v<Math.max(1.3/sens,S.v*.45);
       const snap=K.rate>th&&K.range>.5/Math.sqrt(sens)&&otherStill;
       const armStrum=S.y>1.5/sens&&S.y>S.x*1.2&&otherStill;
+      // each stroke is logged with its direction (down = the hand moves down the screen)
+      const prv=hist[hist.length-2],gs=sl.gs||(sl.gs={pk:0,dir:0,last:0,song:[]});
+      if(prv&&prv.gp&&cur.gp){
+        const vy=(cur.gp.y-prv.gp.y)/cur.sw/Math.max(.01,(cur.t-prv.t)/1000),d=Math.sign(vy),thG=2.2/sens;
+        if(d&&d!==gs.dir&&Math.abs(gs.pk)<thG){gs.dir=d;gs.pk=0;}
+        if(d===gs.dir&&Math.abs(vy)>Math.abs(gs.pk))gs.pk=vy;
+        if(Math.abs(gs.pk)>thG&&(d!==gs.dir||Math.abs(vy)<Math.abs(gs.pk)*.35)){
+          if(inBand&&now-gs.last>110){gs.last=now;gs.song.push({t:songPos(),d:gs.pk>0?'D':'U'});if(gs.song.length>10)gs.song.shift();}
+          gs.pk=0;gs.dir=d;
+        }
+      }else{gs.pk=0;}
       if(inBand&&(snap||armStrum))v=clamp(Math.max((K.rate-th)/(full-th),armStrum?(S.y-1.5/sens)/(3.5/sens):0,.25),0,1);
       else if(activity>1.5/sens||K.rate>th)why=!w?'hand':!inBand?'band':!otherStill?'twoArms':'noSnap';
       else if(!cur.wa&&!cur.waL&&activity>.9/sens)why='hand';
@@ -1524,14 +1543,20 @@ function judgeTick(now){
     const T=on[game.idx++];
     if(t-T>1||guide.on)continue;                    // skipped while loading or practising
     if(!sl.occupied)continue;                        // nobody there yet: no blame
-    let ok=game.lastOnT>=T-.3,wrongHand=false;
+    let ok=game.lastOnT>=T-.3,wrongHand=false,wrongDir=false;
     if(solo==='drums'&&sl.dr){
       const lab=cues[solo].lab&&cues[solo].lab[game.idx-1],want=lab==='짝'?'R':'L',other=want==='L'?'R':'L';
       const near=h=>sl.dr[h].song.some(x=>x>=T-.3&&x<=T+.2);
       ok=near(want);wrongHand=!ok&&near(other);
     }
+    if(solo==='guitar'&&sl.gs){
+      // the stroke closest to the beat decides: ↓ wants a down stroke, ↑ an up stroke
+      const lab=cues[solo].lab&&cues[solo].lab[game.idx-1],want=lab==='↑'?'U':'D';
+      let best=null,bd=9;sl.gs.song.forEach(x=>{const dd=Math.abs(x.t-T+.05);if(x.t>=T-.3&&x.t<=T+.2&&dd<bd){bd=dd;best=x;}});
+      if(best){ok=best.d===want;wrongDir=!ok;}else ok=false;
+    }
     if(ok){game.hits++;game.combo++;game.best=Math.max(game.best,game.combo);}
-    else{game.miss++;game.combo=0;game.lookUntil=now+1500;game.missMsgUntil=now+1300;game.wrongHand=wrongHand;}
+    else{game.miss++;game.combo=0;game.lookUntil=now+1500;game.missMsgUntil=now+1300;game.wrongHand=wrongHand;game.wrongDir=wrongDir;}
   }
   renderScore();
 }
@@ -1781,6 +1806,9 @@ async function locateMembers(manualId,seedOverride){
   if(plateBg!==bgImg){for(const k in plates)delete plates[k];for(const k in snapPos)delete snapPos[k];plateBg=bgImg;}
   plates[sid]=plates[sid]||{};
   const ids=manualId?[manualId]:SESSIONS.map(s=>s.id),seeds={};
+  // spots whose member the pose model can't see are pinned to the song's own position, so they never drift onto a neighbour
+  const SG=SONGS.find(q=>q.id===sid),pinned=k=>!manualId&&SG&&SG.erase&&SG.erase[k]&&!C.pos[k].m;
+  SESSIONS.forEach(se=>{if(pinned(se.id))C.pos[se.id]={...SG.pos[se.id]};});
   let match={};
   if(!manualId){
     // match each spot to the nearest person found in the photo (spots the visitor set by hand stay put)
@@ -1789,7 +1817,7 @@ async function locateMembers(manualId,seedOverride){
     people=people.filter(p=>p.n>=2);   // a single sighting is usually a lamp, a speaker or a stand
     if(job!==memberJob||!song||song.id!==sid)return;
     const iw=bgImg.naturalWidth||bgImg.width,ih=bgImg.naturalHeight||bgImg.height,pairs=[];
-    SESSIONS.forEach(se=>{const q=C.pos[se.id];if(q.m)return;people.forEach((p,j)=>pairs.push({id:se.id,j,d:Math.hypot(p.x-q.x,(p.y-q.y)*ih/iw)}));});
+    SESSIONS.forEach(se=>{const q=C.pos[se.id];if(q.m||pinned(se.id))return;people.forEach((p,j)=>pairs.push({id:se.id,j,d:Math.hypot(p.x-q.x,(p.y-q.y)*ih/iw)}));});
     pairs.sort((a,b)=>a.d-b.d);const usedP=new Set();
     pairs.forEach(pr=>{if(match[pr.id]||usedP.has(pr.j)||pr.d>Math.max(.05,C.pos[pr.id].sw*1.6))return;match[pr.id]=people[pr.j];usedP.add(pr.j);});
   }
@@ -1797,7 +1825,7 @@ async function locateMembers(manualId,seedOverride){
     if(job!==memberJob||!song||song.id!==sid)return;
     try{
       const seed=seedOverride||(match[id]?{x:match[id].x,y:match[id].y,sw:match[id].sw}:C.pos[id]);seeds[id]=seed;
-      let f=await findMember(id,seed);
+      let f=await findMember(id,seed,pinned(id));
       // two sessions must not grab the same person: keep the one whose spot was closer
       if(f&&!f.guess&&!manualId)for(const o of SESSIONS){
         if(o.id===id||!plates[sid][o.id]||plates[sid][o.id].guess)continue;
@@ -1823,7 +1851,7 @@ async function locateMembers(manualId,seedOverride){
     const ok=SESSIONS.filter(se=>plates[sid][se.id]&&!plates[sid][se.id].guess).map(se=>C.pos[se.id].sw).sort((a,b)=>a-b);
     if(ok.length){
       const med=ok[Math.floor(ok.length/2)];
-      SESSIONS.forEach(se=>{const q=C.pos[se.id];if(q.m)return;const lo=med*(se.id==='drums'?.7:.8),hi=med*1.35;
+      SESSIONS.forEach(se=>{const q=C.pos[se.id];if(q.m||pinned(se.id))return;const lo=med*(se.id==='drums'?.7:.8),hi=med*1.35;
         if(q.sw<lo||q.sw>hi){C.pos[se.id]={...q,sw:clamp(q.sw,lo,hi)};(snapPos[sid]=snapPos[sid]||{})[se.id]=C.pos[se.id];}});
       for(const k in lightCache)delete lightCache[k];
     }
