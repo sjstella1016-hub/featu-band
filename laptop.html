@@ -437,6 +437,7 @@ button{font:inherit;cursor:pointer}
 
     <h4>저장</h4>
     <div class="row2"><button class="ghost" id="cfgSave" type="button">설정 파일 내려받기</button><button class="ghost" id="cfgReset" type="button">이 곡 설정 초기화</button></div>
+    <div style="font-size:11px;opacity:.5;margin-top:6px">버전 12-14d</div>
     <p class="note">카메라 화면은 왼쪽부터 포스터 속 자리 순서대로 세 칸으로 나뉘어요.</p>
     <p class="note">단축키: S 포스터 저장, E 설정, Esc 곡 목록</p>
   </aside>
@@ -1339,7 +1340,7 @@ function cutout(sl,lm,mask){
   pts.forEach(i=>{if(lm[i].visibility>.3){xs.push(lm[i].x*vw);ys.push(lm[i].y*vh);}});
   const shY=(ls.y+rs.y)/2*vh;
   const hipY=(V(lm[23])&&V(lm[24]))?(lm[23].y+lm[24].y)/2*vh:shY+1.5*swPx;
-  const z=order.indexOf(sl.id),zl=(1-(z+1)/3-.04)*vw,zr=(1-z/3+.04)*vw;   // zone in camera pixels (camera image is not mirrored)
+  const z=order.indexOf(sl.id),zl=solo?0:(1-(z+1)/3-.04)*vw,zr=solo?vw:(1-z/3+.04)*vw;   // playing alone: the whole camera is yours   // zone in camera pixels (camera image is not mirrored)
   const cxp=(ls.x+rs.x)/2*vw;
   const x0=Math.floor(clamp(Math.max(Math.min(...xs)-.9*swPx,cxp-1.6*swPx,zl),0,vw)),x1=Math.ceil(clamp(Math.min(Math.max(...xs)+.9*swPx,cxp+1.6*swPx,zr),0,vw));
   const y0=Math.floor(clamp(Math.min(...ys)-1.1*swPx,0,vh));
@@ -1807,7 +1808,7 @@ async function locateMembers(manualId,seedOverride){
   plates[sid]=plates[sid]||{};
   const ids=manualId?[manualId]:SESSIONS.map(s=>s.id),seeds={};
   // spots whose member the pose model can't see are pinned to the song's own position, so they never drift onto a neighbour
-  const SG=SONGS.find(q=>q.id===sid),pinned=k=>!manualId&&SG&&SG.erase&&SG.erase[k]&&!C.pos[k].m;
+  const SG=SONGS.find(q=>q.id===sid),pinned=k=>!manualId&&SG&&SG.erase&&SG.erase[k];
   SESSIONS.forEach(se=>{if(pinned(se.id))C.pos[se.id]={...SG.pos[se.id]};});
   let match={};
   if(!manualId){
