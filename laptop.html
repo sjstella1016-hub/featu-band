@@ -255,6 +255,18 @@ button{font:inherit;cursor:pointer}
 #soloPick .opts b{text-shadow:2px 2px 0 #0A0A0C}
 #complete{background:rgba(14,26,46,.95);border:4px solid #0A0A0C;box-shadow:6px 6px 0 #0A0A0C}
 #complete h3{color:#fff;font-family:"Grenze Gotisch",var(--display);-webkit-text-stroke:4px #0A0A0C;paint-order:stroke fill}
+/* end-of-song score card */
+#result{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:12;background:rgba(14,26,46,.96);border:4px solid #0A0A0C;box-shadow:8px 8px 0 #0A0A0C;border-radius:24px;padding:26px 34px;text-align:center;min-width:560px}
+#result[hidden]{display:none}
+#result h3{margin:0 0 14px;font-size:34px;color:#fff;font-family:"Grenze Gotisch",var(--display);font-weight:900;-webkit-text-stroke:4px #0A0A0C;paint-order:stroke fill}
+#result .rs{display:flex;align-items:center;gap:22px;background:#fff;color:#0A0A0C;border:4px solid #0A0A0C;box-shadow:5px 5px 0 #0A0A0C;border-radius:18px;padding:16px 24px;margin-bottom:20px;text-align:left}
+#result .grade{flex:none;width:96px;height:96px;border-radius:50%;border:4px solid #0A0A0C;display:flex;align-items:center;justify-content:center;font-family:"Grenze Gotisch",var(--display);font-weight:900;font-size:64px;line-height:1;color:#fff;-webkit-text-stroke:3px #0A0A0C;paint-order:stroke fill;box-shadow:3px 3px 0 #0A0A0C}
+#result .pts{font-family:"Grenze Gotisch",var(--display);font-weight:900;font-size:54px;line-height:1}
+#result .pts small{font-size:20px;margin-left:6px}
+#result .stats{font-size:16px;line-height:1.5;margin-top:8px;color:#333}
+#result .stats b{color:#0A0A0C}
+#result .row{display:flex;gap:10px;justify-content:center}
+#result .btn{padding:11px 22px;font-size:15px}
 #settings{background:rgba(14,26,46,.97)}
 
 @media (prefers-reduced-motion:reduce){.card{transition:none}.flash{animation:none}}
@@ -399,6 +411,15 @@ button{font:inherit;cursor:pointer}
       <button class="ghost" id="otherBtn" type="button">다른 곡</button>
     </div>
   </div>
+  <div id="result" hidden role="dialog" aria-label="연주 결과">
+    <h3>이번 곡 결과</h3>
+    <div class="rs"><div class="grade" id="rGrade">S</div><div><div class="pts" id="rPts">0</div><div class="stats" id="rStats"></div></div></div>
+    <div class="row">
+      <button class="btn" id="rSave" type="button">포스터 저장</button>
+      <button class="ghost" id="rAgain" type="button">한 번 더</button>
+      <button class="ghost" id="rOther" type="button">다른 곡</button>
+    </div>
+  </div>
   <aside id="settings" hidden>
     <h3>설정</h3>
     <p class="note">인물 분리 상태: <b id="segStatus">확인 중</b></p>
@@ -437,7 +458,7 @@ button{font:inherit;cursor:pointer}
 
     <h4>저장</h4>
     <div class="row2"><button class="ghost" id="cfgSave" type="button">설정 파일 내려받기</button><button class="ghost" id="cfgReset" type="button">이 곡 설정 초기화</button></div>
-    <div style="font-size:11px;opacity:.5;margin-top:6px">버전 12-14f</div>
+    <div style="font-size:11px;opacity:.5;margin-top:6px">버전 12-14g</div>
     <p class="note">카메라 화면은 왼쪽부터 포스터 속 자리 순서대로 세 칸으로 나뉘어요.</p>
     <p class="note">단축키: S 포스터 저장, E 설정, Esc 곡 목록</p>
   </aside>
@@ -968,7 +989,7 @@ let order=SESSIONS.map(s=>s.id);
 function resetSession(){
   phase='play';
   SL().forEach(sl=>{Object.assign(sl,{cut:null,base:null,alpha:0,target:0,hist:[],strength:0,on:false,occupied:false,lostT:0,lastCx:null,sw:0,progress:0,ring:[],frames:null,filled:false,light:0});sl.mo={dx:0,dy:0,ang:0};});
-  $('complete').hidden=true;updateHud();
+  $('complete').hidden=true;$('result').hidden=true;updateHud();
 }
 function fill(sl){
   sl.filled=true;sl.progress=0;sl.frames=sl.ring.slice();
@@ -1157,6 +1178,9 @@ async function enterSong(id){
 function backToSelect(){stopAudio();closeGuide();closeSettings();$('soloPick').hidden=true;pickResolve=null;resetSession();renderCards();show('select');}
 $('backBtn').addEventListener('click',backToSelect);
 $('otherBtn').addEventListener('click',backToSelect);
+$('rSave').addEventListener('click',()=>savePoster());
+$('rAgain').addEventListener('click',()=>{$('result').hidden=true;});
+$('rOther').addEventListener('click',()=>{$('result').hidden=true;backToSelect();});
 $('againBtn').addEventListener('click',()=>{resetSession();startAudio(audioCache.key.startsWith(song.id+'|')?audioCache.bufs:null);});
 
 /* ================= gesture ================= */
@@ -1539,12 +1563,27 @@ function renderScore(){
   if(!solo){b.innerHTML='';return;}
   b.innerHTML='<div class="pill">연속<b>'+game.combo+'</b></div><div class="pill">맞춘 박자<b>'+game.hits+'</b></div><div class="pill miss">놓침<b>'+game.miss+'</b></div>';
 }
+/* score: share of beats hit decides most of it, the longest streak adds the rest (same formula as the phone version) */
+const GRADE_COL={S:'#F2D94A',A:'#63B0E8',B:'#B9A6FF',C:'#F39A3D',D:'#E0559A'};
+function finalScore(){
+  const total=game.hits+game.miss;if(!total)return {pts:0,grade:'D',total:0};
+  const pts=Math.round((game.hits/total*.9+game.best/total*.1)*1000000);
+  return {pts,total,grade:pts>=950000?'S':pts>=850000?'A':pts>=700000?'B':pts>=500000?'C':'D'};
+}
+function showResult(){
+  if(!solo||game.hits+game.miss<8)return;           // too short a run to score
+  const r=finalScore();
+  $('rGrade').textContent=r.grade;$('rGrade').style.background=GRADE_COL[r.grade];
+  $('rPts').innerHTML=r.pts.toLocaleString()+'<small>점</small>';
+  $('rStats').innerHTML='최고 연속 <b>'+game.best+'</b> · 맞춘 박자 <b>'+game.hits+'</b>/'+r.total+' · 놓침 <b>'+game.miss+'</b>';
+  $('complete').hidden=true;$('result').hidden=false;
+}
 function judgeTick(now){
   if(!solo||!cues||!cues[solo]||!playing)return;
   const t=songPos();if(t<0)return;
   const sl=slots[solo],on=cues[solo].on;
   if(sl.occupied&&sl.on)game.lastOnT=t;
-  if(t<game.lastT-1){game.idx=0;game.lastOnT=-9;}   // the loop came round again
+  if(t<game.lastT-1){showResult();resetGame();}   // the song came round again: show how this run went, then start counting afresh
   game.lastT=t;
   while(game.idx<on.length&&on[game.idx]<t-.2){
     const T=on[game.idx++];

@@ -154,6 +154,26 @@ h1,h2{color:#fff;text-shadow:2px 2px 0 #0A0A0C}
 #rotate{background:#0B1424}
 body:not([data-screen=home]) .edge{display:none}
 #result .poster{border:4px solid #0A0A0C;box-shadow:5px 5px 0 #0A0A0C}
+/* final score and band ranking */
+#resScore{display:flex;align-items:center;gap:16px;background:#fff;color:#0A0A0C;border:4px solid #0A0A0C;box-shadow:5px 5px 0 #0A0A0C;border-radius:18px;padding:14px 18px;margin:12px 0}
+#resScore[hidden],#rankBox[hidden]{display:none}
+#resScore .grade{flex:none;width:76px;height:76px;border-radius:50%;border:4px solid #0A0A0C;display:flex;align-items:center;justify-content:center;font-family:"Grenze Gotisch",var(--display);font-weight:900;font-size:50px;line-height:1;color:#fff;-webkit-text-stroke:3px #0A0A0C;paint-order:stroke fill;box-shadow:3px 3px 0 #0A0A0C}
+#resScore .pts{font-family:"Grenze Gotisch",var(--display);font-weight:900;font-size:40px;line-height:1}
+#resScore .pts small{font-family:inherit;font-size:16px;margin-left:4px}
+#resScore .stats{font-size:13px;line-height:1.5;margin-top:6px;color:#333}
+#resScore .stats b{color:#0A0A0C}
+#rankBox{background:#0E1A2E;border:4px solid #0A0A0C;box-shadow:5px 5px 0 #0A0A0C;border-radius:18px;padding:14px 16px;margin:0 0 12px}
+#rankBox h2{font-family:var(--display);font-weight:400;font-size:18px;margin:0 0 10px;color:#fff}
+#rank{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+#rank li{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.06);border-radius:12px;padding:8px 10px}
+#rank li.me{background:var(--sky);color:#0A0A0C}
+#rank .no{width:28px;font-family:"Grenze Gotisch",var(--display);font-weight:900;font-size:24px;text-align:center}
+#rank img,#rank .ph{width:34px;height:34px;border-radius:50%;object-fit:cover;border:2px solid #0A0A0C;background:#33415C;flex:none}
+#rank .who{flex:1;font-size:14px;font-weight:700;line-height:1.25}
+#rank .who small{display:block;font-weight:500;font-size:12px;opacity:.75}
+#rank .sc{font-family:"Grenze Gotisch",var(--display);font-weight:900;font-size:22px;text-align:right;line-height:1}
+#rank .sc small{display:block;font-family:Inter,sans-serif;font-size:11px;font-weight:700}
+#rank li.wait .sc{font-family:inherit;font-size:12px;font-weight:600;opacity:.7}
 </style>
 </head>
 <body data-screen="home">
@@ -231,6 +251,8 @@ body:not([data-screen=home]) .edge{display:none}
   <div class="logo" role="img" aria-label="FEAT.U"></div>
   <h1 id="resT">밴드 완성!</h1>
   <p class="lead" id="resP"></p>
+  <div id="resScore" hidden><div class="grade" id="resGrade">S</div><div><div class="pts" id="resPts">0</div><div class="stats" id="resStats"></div></div></div>
+  <div id="rankBox" hidden><h2>오늘의 밴드 랭킹</h2><ol id="rank"></ol></div>
   <img class="poster" id="resImg" alt="우리 밴드 포스터">
   <button class="btn" id="saveBtn" type="button">포스터 저장</button>
   <button class="btn ghost" id="againBtn" type="button">대기실로 돌아가기</button>
@@ -542,7 +564,7 @@ function onRaw(msg,conn){
   if(net.host){
     if(conn&&!net.conns.has(msg.from)){net.conns.set(msg.from,conn);conn.__pid=msg.from;}
     // relay what players share with everyone
-    if(msg.type==='hit'||msg.type==='selfie'||msg.type==='miss'){const m={...msg,h:1};if(LOCAL)net.bc.postMessage(m);else for(const [pid,c] of net.conns)if(pid!==msg.from&&c.open)c.send(m);}
+    if(msg.type==='hit'||msg.type==='selfie'||msg.type==='miss'||msg.type==='result'){const m={...msg,h:1};if(LOCAL)net.bc.postMessage(m);else for(const [pid,c] of net.conns)if(pid!==msg.from&&c.open)c.send(m);}
   }
   handle(msg);
 }
@@ -624,6 +646,7 @@ function handle(msg){
     if(t==='selfie'){selfies[msg.from]=msg.img;renderLobby();return;}
     if(t==='hit'){onHit(msg.role,msg.p);return;}
     if(t==='miss'){othersMissed(msg.role);return;}
+    if(t==='result'){results[msg.from]=msg;renderRanking();return;}
     if(t==='bye'){delete room.players[msg.from];delete selfies[msg.from];net.conns.delete(msg.from);broadcastState();return;}
     return;
   }
@@ -637,6 +660,7 @@ function handle(msg){
   if(t==='stop'){if(screenNow==='play')finishPlay(true);return;}
   if(t==='hit'){onHit(msg.role,msg.p);return;}
   if(t==='miss'){othersMissed(msg.role);return;}
+  if(t==='result'){results[msg.from]=msg;renderRanking();return;}
   if(t==='bye'&&msg.from===hostPid()){toast('방장이 나갔어요');leaveRoom();}
 }
 const MAX_PLAYERS=3;
@@ -853,7 +877,7 @@ async function locate(im,id){
 
 /* ================= play ================= */
 const cv=$('poster'),g=cv.getContext('2d'),pad=$('pad'),pg=pad.getContext('2d');
-let playing=false,t0Audio=0,sources=[],score={hit:0,good:0,combo:0,best:0},lights={},hold=0,raf=0,wake=null;
+let results={},playing=false,t0Audio=0,sources=[],score={hit:0,good:0,perfect:0,combo:0,best:0,miss:0},lights={},hold=0,raf=0,wake=null;
 function padH(){LTOP=myRole==='guitar'?.2:.3;LBOT=myRole==='guitar'?.94:.9;return myRole==='guitar'?.64:.46;}
 function fit(){
   const d=Math.min(2,devicePixelRatio||1);
@@ -875,7 +899,7 @@ async function startPlay(atHost){
   if(!net.host)await new Promise(r=>setTimeout(r,10));
   unlockAudio();
   screenNow='play';show('play');fit();
-  score={hit:0,good:0,combo:0,best:0,miss:0};lights={};taps=[];judgeIdx=0;lookUntil=0;lookRole=null;look=0;
+  score={hit:0,good:0,perfect:0,combo:0,best:0,miss:0};results={};lights={};taps=[];judgeIdx=0;lookUntil=0;lookRole=null;look=0;
   const r=roleOf(myRole);
   $('meName').textContent=r?'포지션 · '+r.name:'관객';
   try{wake=await navigator.wakeLock?.request('screen');}catch(e){}
@@ -908,7 +932,45 @@ function finishPlay(early){
   screenNow='result';show('result');
   $('resImg').src=img;
   $('resT').textContent=early?'연주를 마쳤어요':'밴드 완성!';
-  $('resP').textContent=myRole?'맞춘 박자 '+score.good+'번 · 놓친 박자 '+score.miss+'번 · 최고 연속 '+score.best+'번':'친구들의 연주를 함께 들었어요';
+  $('resP').textContent=myRole?'':'친구들의 연주를 함께 들었어요';
+  $('resScore').hidden=!myRole;
+  if(myRole){
+    const r=finalScore();
+    $('resGrade').textContent=r.grade;$('resGrade').style.background=GRADE_COL[r.grade];
+    $('resPts').innerHTML=r.pts.toLocaleString()+'<small>점</small>';
+    $('resStats').innerHTML='최고 연속 <b>'+score.best+'</b> · 맞춘 박자 <b>'+score.good+'</b>/'+r.total+' (PERFECT '+score.perfect+') · 놓침 <b>'+score.miss+'</b>';
+    results[myId]={role:myRole,pts:r.pts,grade:r.grade,best:score.best,good:score.good,miss:score.miss};
+    if(net.ready)netSend({type:'result',role:myRole,pts:r.pts,grade:r.grade,best:score.best,good:score.good,miss:score.miss});
+  }
+  renderRanking();
+}
+/* score: timing accuracy decides most of it (PERFECT counts fully, GOOD 60%), the longest streak adds the rest.
+   It's a share of the beats in your part, so a guitar and a drum player can be ranked fairly against each other. */
+const GRADE_COL={S:'#F2D94A',A:'#63B0E8',B:'#B9A6FF',C:'#F39A3D',D:'#E0559A'};
+function finalScore(){
+  const total=score.good+score.miss;if(!total)return {pts:0,grade:'D',total:0};
+  const acc=(score.perfect+(score.good-score.perfect)*.6)/total,streak=score.best/total;
+  const pts=Math.round((acc*.9+streak*.1)*1000000);
+  const grade=pts>=950000?'S':pts>=850000?'A':pts>=700000?'B':pts>=500000?'C':'D';
+  return {pts,grade,total};
+}
+// band mode: everyone who played shows up ranked by score; friends still finishing show as "집계 중"
+function renderRanking(){
+  const box=$('rankBox'),ol=$('rank');
+  const band=net.ready&&Object.values(room.players).filter(p=>p.role).length>1;
+  box.hidden=!band;if(!band)return;
+  const rows=Object.entries(room.players).filter(([k,p])=>p.role||results[k]).map(([k,p])=>({k,p,r:results[k]}));
+  rows.sort((a,b)=>(b.r?b.r.pts:-1)-(a.r?a.r.pts:-1));
+  ol.innerHTML='';let no=0;
+  rows.forEach(({k,p,r})=>{
+    const li=document.createElement('li');if(k===myId)li.className='me';if(!r)li.classList.add('wait');
+    const role=roleOf((r&&r.role)||p.role),img=selfies[k];
+    li.innerHTML='<span class="no">'+(r?++no:'·')+'</span>'+(img?'<img alt="">':'<span class="ph"></span>')+'<span class="who"></span><span class="sc"></span>';
+    if(img)li.querySelector('img').src=img;
+    li.querySelector('.who').innerHTML=(k===myId?'나':k===room.hostId?'방장':'친구 '+p.n)+'<small>'+(role?role.name:'')+'</small>';
+    li.querySelector('.sc').innerHTML=r?(r.pts.toLocaleString()+'<small>'+r.grade+' · 최고 연속 '+r.best+'</small>'):'집계 중…';
+    ol.appendChild(li);
+  });
 }
 $('againBtn').addEventListener('click',()=>{screenNow='lobby';enterLobby();});
 $('againBtn').textContent='다시 하기';
@@ -954,7 +1016,8 @@ function judgeTick(now){
   while(judgeIdx<on.length&&on[judgeIdx]<t-.22){
     const T=on[judgeIdx++];if(t-T>1)continue;
     const want=mine.cue.lane?mine.cue.lane[judgeIdx-1]:-1;
-    if(taps.some(x=>Math.abs(x.t-T)<.22&&(want<0||x.lane<0||x.lane===want))){score.good++;score.combo++;score.best=Math.max(score.best,score.combo);}
+    let d=9;taps.forEach(x=>{if(want<0||x.lane<0||x.lane===want)d=Math.min(d,Math.abs(x.t-T));});
+    if(d<.22){score.good++;if(d<.11)score.perfect++;score.combo++;score.best=Math.max(score.best,score.combo);}
     else{score.miss++;score.combo=0;lookUntil=now+1500;lookRole=myRole;judge('MISS!','#E0559A');netSend({type:'miss',role:myRole});}
   }
 }
