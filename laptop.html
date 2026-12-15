@@ -258,6 +258,8 @@ button{font:inherit;cursor:pointer}
 /* end-of-song score card */
 #result{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:12;background:rgba(14,26,46,.96);border:4px solid #0A0A0C;box-shadow:8px 8px 0 #0A0A0C;border-radius:24px;padding:26px 34px;text-align:center;min-width:560px}
 #result[hidden]{display:none}
+#headHint{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:9;background:#fff;color:#0A0A0C;border:3px solid #0A0A0C;box-shadow:4px 4px 0 #0A0A0C;border-radius:999px;padding:9px 20px;font-weight:700;font-size:15px;white-space:nowrap}
+#headHint[hidden]{display:none}
 #result h3{margin:0 0 14px;font-size:34px;color:#fff;font-family:"Grenze Gotisch",var(--display);font-weight:900;-webkit-text-stroke:4px #0A0A0C;paint-order:stroke fill}
 #result .rs{display:flex;align-items:center;gap:22px;background:#fff;color:#0A0A0C;border:4px solid #0A0A0C;box-shadow:5px 5px 0 #0A0A0C;border-radius:18px;padding:16px 24px;margin-bottom:20px;text-align:left}
 #result .grade{flex:none;width:96px;height:96px;border-radius:50%;border:4px solid #0A0A0C;display:flex;align-items:center;justify-content:center;font-family:"Grenze Gotisch",var(--display);font-weight:900;font-size:64px;line-height:1;color:#fff;-webkit-text-stroke:3px #0A0A0C;paint-order:stroke fill;box-shadow:3px 3px 0 #0A0A0C}
@@ -344,7 +346,7 @@ button{font:inherit;cursor:pointer}
       <p>팔은 그대로 두고, 오른손 검지와 중지로 줄을 번갈아 튕겨요.</p>
     </div>
   </div>
-  <p class="tut-note">카메라에서 1~1.5m 떨어져 가슴까지 보이게 서 주세요. 여럿이 각자 다른 칸에 서면 함께 연주할 수 있어요.</p>
+  <p class="tut-note">카메라에서 1~1.5m 떨어져 머리 위부터 가슴까지 화면에 들어오게 서 주세요.</p>
   <button class="btn" id="tutGo" type="button">곡 고르러 가기</button>
 </section>
 
@@ -391,6 +393,7 @@ button{font:inherit;cursor:pointer}
     
   </div>
   <canvas id="cam" width="960" height="270"></canvas>
+  <div id="headHint" hidden>머리가 카메라 위로 잘려요 · 한 걸음 뒤로 가거나 노트북 화면을 살짝 뒤로 젖혀 주세요</div>
   <div id="soloPick" hidden role="dialog" aria-label="세션 고르기">
     <h3>포지션 선택</h3>
     <p>나머지 멤버들은 계속 함께 연주해요. 내가 맡은 악기는 내가 연주할 때만 소리가 나요.<br>박자를 놓치면 멤버들이 눈치채요!</p>
@@ -458,7 +461,7 @@ button{font:inherit;cursor:pointer}
 
     <h4>저장</h4>
     <div class="row2"><button class="ghost" id="cfgSave" type="button">설정 파일 내려받기</button><button class="ghost" id="cfgReset" type="button">이 곡 설정 초기화</button></div>
-    <div style="font-size:11px;opacity:.5;margin-top:6px">버전 12-14g</div>
+    <div style="font-size:11px;opacity:.5;margin-top:6px">버전 12-14i</div>
     <p class="note">카메라 화면은 왼쪽부터 포스터 속 자리 순서대로 세 칸으로 나뉘어요.</p>
     <p class="note">단축키: S 포스터 저장, E 설정, Esc 곡 목록</p>
   </aside>
@@ -1371,7 +1374,10 @@ function cutout(sl,lm,mask){
   const z=order.indexOf(sl.id),zl=solo?0:(1-(z+1)/3-.04)*vw,zr=solo?vw:(1-z/3+.04)*vw;   // playing alone: the whole camera is yours   // zone in camera pixels (camera image is not mirrored)
   const cxp=(ls.x+rs.x)/2*vw;
   const x0=Math.floor(clamp(Math.max(Math.min(...xs)-.9*swPx,cxp-1.6*swPx,zl),0,vw)),x1=Math.ceil(clamp(Math.min(Math.max(...xs)+.9*swPx,cxp+1.6*swPx,zr),0,vw));
-  const y0=Math.floor(clamp(Math.min(...ys)-1.1*swPx,0,vh));
+  const yTop=Math.min(...ys)-1.1*swPx,y0=Math.floor(clamp(yTop,0,vh));
+  // the top of the head is outside the camera picture: soften that edge and tell the player to step back
+  const clipped=yTop<-.12*swPx;sl.headCutT=clipped?(sl.headCutT||performance.now()):0;
+  const topFeather=clipped?Math.max(6,(shY-y0)*.35):0;
   const y1=upper?Math.ceil(clamp(Math.max(hipY+.35*swPx,shY+.9*swPx),y0+20,vh)):vh;
   const w=x1-x0,h=y1-y0;if(w<20||h<20)return;
   const img=fctx.getImageData(x0,y0,w,h),d=img.data;
@@ -1381,7 +1387,7 @@ function cutout(sl,lm,mask){
   const fadeStart=upper?(shY-y0)+(y1-shY)*.62:h*.82;
   for(let y=0;y<h;y++){
     const row=Math.min(mh-1,Math.floor((y0+y)*ky))*mw;
-    const fade=y>fadeStart?1-(y-fadeStart)/(h-fadeStart):1;
+    const fade=(y>fadeStart?1-(y-fadeStart)/(h-fadeStart):1)*(topFeather&&y<topFeather?y/topFeather:1);
     for(let x=0;x<w;x++){
       const p=(y*w+x)*4;
       let mv=m[row+Math.min(mw-1,Math.floor((x0+x)*kx))];if(inv)mv=1-mv;
@@ -2100,13 +2106,19 @@ function drawOverlay(now,W,H){
     }
   });
 }
-let camView=(()=>{try{return localStorage.getItem('featu-cam')||'strip'}catch(e){return 'strip'}})();
+// the camera preview is off by default: you already see yourself inside the poster (it can be turned back on in settings)
+let camView=(()=>{try{return localStorage.getItem('featu-cam2')||'off'}catch(e){return 'off'}})();
 function applyCamView(){
   const st=$('stage');st.classList.remove('cam-strip','cam-small','cam-off');st.classList.add('cam-'+camView);
   if(camView==='strip'){camEl.width=960;camEl.height=270;}else{camEl.width=480;camEl.height=270;}
 }
 let camCenter=.06;
+function headHint(){   // shown after the head has been cut off for a moment
+  const now=performance.now(),cut=SL().some(sl=>sl.headCutT&&now-sl.headCutT>900&&sl.alpha>.3);
+  if($('headHint').hidden===cut)$('headHint').hidden=!cut;
+}
 function drawCam(){
+  headHint();
   if(!camOK||camView==='off'){camEl.hidden=true;return;}
   camEl.hidden=false;
   const w=camEl.width,h=camEl.height,vw=video.videoWidth||1280,vh=video.videoHeight||720;
@@ -2335,7 +2347,7 @@ $('sizeR').addEventListener('input',()=>{C.pos[editSel]={...C.pos[editSel],sw:$(
 const toneIn=()=>{patch(song.id,{tone:{mode:$('toneMode').value,bright:$('toneB').value/100,contrast:$('toneC').value/100,sat:$('toneS').value/100,grain:+$('toneG').value}});refreshCfg();};
 ['toneMode','toneB','toneC','toneS','toneG'].forEach(id=>$(id).addEventListener('input',toneIn));
 $('camSel').addEventListener('change',()=>switchCamera($('camSel').value));
-$('camView').addEventListener('change',()=>{camView=$('camView').value;try{localStorage.setItem('featu-cam',camView)}catch(e){}applyCamView();});
+$('camView').addEventListener('change',()=>{camView=$('camView').value;try{localStorage.setItem('featu-cam2',camView)}catch(e){}applyCamView();});
 $('lefty').addEventListener('change',()=>{patch(song.id,{rec:{lefty:$('lefty').checked}});refreshCfg();});
 $('upper').addEventListener('change',()=>{patch(song.id,{rec:{upper:$('upper').checked}});refreshCfg();locateMembers();});
 $('guideAuto').addEventListener('change',()=>{try{localStorage.setItem('featu-guide',$('guideAuto').checked?'1':'0');}catch(e){}});
